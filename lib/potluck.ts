@@ -72,20 +72,19 @@ export function cleanSlots(input: Record<string, unknown>): Slots {
   return out;
 }
 
-function makeSlug(title: string) {
-  const base = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 32);
-  return `${base || "potluck"}-${crypto.randomBytes(3).toString("hex")}`;
+/**
+ * The invite slug is the only thing that lets someone find and join a potluck,
+ * so it must be unguessable: 96 random bits, and no title in the URL.
+ */
+function makeSlug() {
+  return crypto.randomBytes(12).toString("base64url");
 }
 
 export function createEvent(
   hostId: number,
   data: { title: string; starts_at: string; location: string; note: string; slots: Slots }
 ) {
-  const slug = makeSlug(data.title);
+  const slug = makeSlug();
   const tx = db.transaction(() => {
     const id = Number(
       db
