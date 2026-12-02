@@ -12,7 +12,8 @@ export default async function EditEventPage({ params }: { params: Promise<{ slug
   const ev = getEvent(slug);
   if (!ev) notFound();
   const user = await currentUser();
-  if (!user) redirect(`/login?join=${slug}`);
+  // Not /login?join=…: logging in from there would seat a non-member at the table.
+  if (!user) redirect(`/e/${slug}`);
   if (user.id !== ev.host_id) redirect(`/e/${slug}`);
 
   return (
