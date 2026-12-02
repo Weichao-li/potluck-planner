@@ -9,6 +9,7 @@ import { formatWhen, mapsLink } from "@/lib/format";
 import { joinAction, leaveAction } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
 import BringButton from "@/components/BringButton";
+import LeaveButton from "@/components/LeaveButton";
 import EventBoard, { type BoardDish } from "@/components/EventBoard";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ created?: string; full?: string }> };
@@ -202,7 +203,7 @@ export default async function EventPage({ params, searchParams }: Props) {
               {!isHost && (
                 <form action={leaveAction}>
                   <input type="hidden" name="slug" value={ev.slug} />
-                  <button className="link-btn leave">Leave this potluck (removes your dishes)</button>
+                  <LeaveButton title={ev.title} dishCount={dishes.filter((d) => d.user_id === user!.id).length} />
                 </form>
               )}
             </aside>
