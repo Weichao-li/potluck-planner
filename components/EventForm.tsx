@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { createEventAction, updateEventAction } from "@/app/actions";
 import { CATEGORIES, type Slots } from "@/lib/menu";
+import { LIMITS } from "@/lib/limits";
 import { useFormAction } from "./useFormAction";
 
 type Initial = { slug?: string; title?: string; starts_at?: string; location?: string; note?: string; slots?: Slots };
@@ -16,7 +17,7 @@ export default function EventForm({ initial }: { initial?: Initial }) {
   const [slots, setSlots] = useState<Slots>(initial?.slots ?? DEFAULT_SLOTS);
   const total = Object.values(slots).reduce((a, b) => a + (b ?? 0), 0);
   const bump = (id: keyof Slots, d: number) =>
-    setSlots((s) => ({ ...s, [id]: Math.max(0, Math.min(20, (s[id] ?? 0) + d)) }));
+    setSlots((s) => ({ ...s, [id]: Math.max(0, Math.min(LIMITS.slotMax, (s[id] ?? 0) + d)) }));
 
   return (
     <form onSubmit={onSubmit} className="form">
@@ -27,7 +28,7 @@ export default function EventForm({ initial }: { initial?: Initial }) {
           className="input"
           name="title"
           required
-          maxLength={80}
+          maxLength={LIMITS.title}
           defaultValue={initial?.title}
           placeholder="Friendsgiving at the Lims'"
         />
@@ -42,7 +43,7 @@ export default function EventForm({ initial }: { initial?: Initial }) {
           <input
             className="input"
             name="location"
-            maxLength={120}
+            maxLength={LIMITS.location}
             defaultValue={initial?.location}
             placeholder="Block 123, #04-56"
           />
@@ -53,7 +54,7 @@ export default function EventForm({ initial }: { initial?: Initial }) {
         <textarea
           className="input"
           name="note"
-          maxLength={500}
+          maxLength={LIMITS.note}
           defaultValue={initial?.note}
           placeholder="Parking tips, dress code, what time the games start…"
         />

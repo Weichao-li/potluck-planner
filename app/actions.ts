@@ -6,6 +6,7 @@ import { createUser, currentUser, endSession, startSession, usernameTaken, verif
 import * as api from "@/lib/potluck";
 import { isPhotoUrl } from "@/lib/photos";
 import { CATEGORY_IDS, TAG_IDS, categoryLabel, withArticle, type Category } from "@/lib/menu";
+import { LIMITS } from "@/lib/limits";
 
 export type FormState = { error?: string; ok?: boolean; message?: string; nonce?: number; id?: number };
 
@@ -68,16 +69,31 @@ export async function logout() {
 
 // ---- events ---------------------------------------------------------------
 
+/** True only for a real calendar date and time, e.g. not 2026-02-30 or 25:61. */
+function isRealLocalDateTime(s: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
+  return (
+    t.getUTCFullYear() === y &&
+    t.getUTCMonth() === mo - 1 &&
+    t.getUTCDate() === d &&
+    t.getUTCHours() === h &&
+    t.getUTCMinutes() === mi
+  );
+}
+
 function readEventForm(fd: FormData) {
-  const data = {
-    title: str(fd, "title", 80),
+  const data: api.EventInput = {
+    title: str(fd, "title", LIMITS.title),
     starts_at: str(fd, "starts_at", 20),
-    location: str(fd, "location", 120),
-    note: str(fd, "note", 500),
+    location: str(fd, "location", LIMITS.location),
+    note: str(fd, "note", LIMITS.note),
     slots: api.cleanSlots(Object.fromEntries(CATEGORY_IDS.map((c) => [c, fd.get(`slot_${c}`)]))),
   };
   if (!data.title) return { error: "Give your potluck a name." } as const;
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.starts_at)) return { error: "Pick a date and time." } as const;
+  if (!isRealLocalDateTime(data.starts_at)) return { error: "Pick a date and time." } as const;
   if (Object.keys(data.slots).length === 0) return { error: "Add at least one dish slot." } as const;
   return { data } as const;
 }
@@ -90,16 +106,27 @@ export async function createEventAction(_: FormState, fd: FormData): Promise<For
   redirect(`/e/${slug}?created=1`);
 }
 
-async function requireHost(slug: string) {
+/**
+ * The signed-in user's view of an event: `isHost` says whether they may change it.
+ * Redirects to / for a missing event, and to /login when signed out. Never refuses by itself.
+ */
+async function findEventForUser(slug: string) {
   const user = await requireUser();
   const ev = api.getEvent(slug);
   if (!ev) redirect("/");
-  if (ev.host_id !== user.id) throw new Error("Only the host can do that.");
+  return { user, ev, isHost: ev.host_id === user.id };
+}
+
+/** Fails closed: for anyone but the host it redirects to the event page and never returns. */
+async function requireHost(slug: string) {
+  const { user, ev, isHost } = await findEventForUser(slug);
+  if (!isHost) redirect(`/e/${ev.slug}`);
   return { user, ev };
 }
 
 export async function updateEventAction(_: FormState, fd: FormData): Promise<FormState> {
-  const { ev } = await requireHost(str(fd, "slug"));
+  const { ev, isHost } = await findEventForUser(str(fd, "slug"));
+  if (!isHost) return { error: "Only the host can edit this potluck." };
   const parsed = readEventForm(fd);
   if ("error" in parsed) return { error: parsed.error };
   api.updateEvent(ev.id, parsed.data);
@@ -139,14 +166,14 @@ export async function saveDish(_: FormState, fd: FormData): Promise<FormState> {
   if (!api.isMember(ev.id, user.id)) return { error: "Join this potluck first." };
 
   const id = Number(fd.get("id")) || 0;
-  const name = str(fd, "name", 80);
+  const name = str(fd, "name", LIMITS.dishName);
   const category = str(fd, "category") as Category;
   const tags = fd
     .getAll("tags")
     .map(String)
     .filter((t) => (TAG_IDS as string[]).includes(t));
-  const notes = str(fd, "notes", 200);
-  const photo = str(fd, "photo", 500);
+  const notes = str(fd, "notes", LIMITS.dishNotes);
+  const photo = str(fd, "photo", LIMITS.photo);
 
   if (!name) return { error: "What are you bringing?" };
   if (!CATEGORY_IDS.includes(category)) return { error: "Pick a course." };
@@ -181,7 +208,7 @@ export async function removeDish(fd: FormData) {
   if (!dish) return;
   const ev = api.getEvent(str(fd, "slug"));
   if (!ev || ev.id !== dish.event_id) return;
-  if (!api.canEditDish(dish, ev, user.id)) throw new Error("Not allowed");
+  if (!api.canEditDish(dish, ev, user.id)) return;
   api.deleteDish(dish.id);
   revalidatePath(`/e/${ev.slug}`);
 }

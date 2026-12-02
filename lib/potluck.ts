@@ -1,7 +1,8 @@
 import "server-only";
 import crypto from "node:crypto";
 import { db } from "./db";
-import { CATEGORY_IDS, MAX_MEMBERS, type Category, type Slots } from "./menu";
+import { CATEGORY_IDS, MAX_MEMBERS, coveredCount, type Category, type Slots } from "./menu";
+import { LIMITS } from "./limits";
 
 /**
  * Data-access layer ("potluck API"). Pages and server actions go through these
@@ -48,25 +49,46 @@ export function getEvent(slug: string): EventRow | null {
   return parseEvent(db.prepare(`${EVENT_SELECT} WHERE e.slug = ?`).get(slug) as RawEvent | undefined);
 }
 
+/**
+ * The user's potlucks with `memberCount` and `covered` (dishes that count toward
+ * the menu, capped per course). Two queries total, however many events there are.
+ */
 export function eventsForUser(userId: number) {
   const rows = db
     .prepare(
-      `${EVENT_SELECT} JOIN members m ON m.event_id = e.id AND m.user_id = ?
+      `SELECT e.*, u.name AS host_name,
+              (SELECT COUNT(*) FROM members WHERE event_id = e.id) AS memberCount
+       FROM events e
+       JOIN users u ON u.id = e.host_id
+       JOIN members m ON m.event_id = e.id AND m.user_id = ?
        ORDER BY e.starts_at ASC`
     )
-    .all(userId) as RawEvent[];
+    .all(userId) as (RawEvent & { memberCount: number })[];
+
+  const countRows = db
+    .prepare(
+      `SELECT d.event_id, d.category, COUNT(*) n FROM dishes d
+       JOIN members m ON m.event_id = d.event_id AND m.user_id = ?
+       GROUP BY d.event_id, d.category`
+    )
+    .all(userId) as { event_id: number; category: Category; n: number }[];
+  const byEvent = new Map<number, Partial<Record<Category, number>>>();
+  for (const r of countRows) {
+    const counts = byEvent.get(r.event_id) ?? {};
+    counts[r.category] = r.n;
+    byEvent.set(r.event_id, counts);
+  }
+
   return rows.map((r) => {
     const ev = parseEvent(r)!;
-    const dishCount = (db.prepare("SELECT COUNT(*) n FROM dishes WHERE event_id = ?").get(ev.id) as { n: number }).n;
-    const memberCount = (db.prepare("SELECT COUNT(*) n FROM members WHERE event_id = ?").get(ev.id) as { n: number }).n;
-    return { ...ev, dishCount, memberCount };
+    return { ...ev, memberCount: r.memberCount, covered: coveredCount(ev.slots, byEvent.get(ev.id) ?? {}) };
   });
 }
 
 export function cleanSlots(input: Record<string, unknown>): Slots {
   const out: Slots = {};
   for (const c of CATEGORY_IDS) {
-    const n = Math.max(0, Math.min(20, Math.floor(Number(input[c]) || 0)));
+    const n = Math.max(0, Math.min(LIMITS.slotMax, Math.floor(Number(input[c]) || 0)));
     if (n > 0) out[c] = n;
   }
   return out;
@@ -80,10 +102,9 @@ function makeSlug() {
   return crypto.randomBytes(12).toString("base64url");
 }
 
-export function createEvent(
-  hostId: number,
-  data: { title: string; starts_at: string; location: string; note: string; slots: Slots }
-) {
+export type EventInput = { title: string; starts_at: string; location: string; note: string; slots: Slots };
+
+export function createEvent(hostId: number, data: EventInput) {
   const slug = makeSlug();
   const tx = db.transaction(() => {
     const id = Number(
@@ -100,10 +121,7 @@ export function createEvent(
   return slug;
 }
 
-export function updateEvent(
-  eventId: number,
-  data: { title: string; starts_at: string; location: string; note: string; slots: Slots }
-) {
+export function updateEvent(eventId: number, data: EventInput) {
   db.prepare(`UPDATE events SET title = ?, starts_at = ?, location = ?, note = ?, slots = ? WHERE id = ?`).run(
     data.title,
     data.starts_at,

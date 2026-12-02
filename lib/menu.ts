@@ -42,6 +42,15 @@ export type Slots = Partial<Record<Category, number>>;
 
 export const MAX_MEMBERS = 10;
 
+/**
+ * How many dishes count toward the menu: per course, no more than the slots
+ * asked for (extras don't cover a different course). Shared by the home page
+ * and the event board so both show the same number.
+ */
+export function coveredCount(slots: Slots, countByCategory: Partial<Record<Category, number>>) {
+  return CATEGORY_IDS.reduce((n, c) => n + Math.min(countByCategory[c] ?? 0, slots[c] ?? 0), 0);
+}
+
 /** "an appetiser", "a main" */
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
