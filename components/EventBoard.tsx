@@ -44,6 +44,9 @@ export type BoardDish = {
 
 type SheetState = { key: number; dish?: BoardDish; category: Category } | null;
 
+/** Where keyboard focus goes once the dish sheet has closed: the saved dish line, or a course heading. */
+type Landing = { dishId?: number; category: Category };
+
 const COURSE_ICON: Record<Category, LucideIcon> = {
   appetizer: Drumstick,
   main: Soup,
@@ -79,6 +82,7 @@ export default function EventBoard({
   const [fresh, setFresh] = useState<number | null>(null);
   const [photo, setPhoto] = useState<BoardDish | null>(null);
   const opened = useRef(0);
+  const landing = useRef<Landing | null>(null);
 
   const courses = CATEGORIES.filter((c) => (slots[c.id] ?? 0) > 0 || dishes.some((d) => d.category === c.id));
   const countIn = (id: Category) => dishes.filter((d) => d.category === id).length;
@@ -110,6 +114,17 @@ export default function EventBoard({
     window.addEventListener("potluck:bring", onBring);
     return () => window.removeEventListener("potluck:bring", onBring);
   }, [firstOpen]);
+
+  // The sheet unmounts before the refreshed list arrives, so keep the landing until the saved dish is in the list.
+  // Fall back to the always-rendered menu when the course section is gone (e.g. filtered or emptied).
+  useEffect(() => {
+    const target = landing.current;
+    if (!target || sheet) return;
+    if (target.dishId && !dishes.some((d) => d.id === target.dishId)) return;
+    landing.current = null;
+    const line = target.dishId ? document.querySelector<HTMLElement>(`[data-dish-id="${target.dishId}"]`) : null;
+    (line ?? document.getElementById(`h-${target.category}`) ?? document.getElementById("menu"))?.focus();
+  }, [sheet, dishes]);
 
   useEffect(() => {
     if (!slip) return;
@@ -219,7 +234,7 @@ export default function EventBoard({
             )}
           </div>
 
-          <div className="menu">
+          <div className="menu" id="menu" tabIndex={-1}>
             {filtering && !anyMatch && (
               <div className="no-match course">
                 <h2>Nothing {diet.map(tagLabel).join(" and ").toLowerCase()} yet</h2>
@@ -237,7 +252,9 @@ export default function EventBoard({
               return (
                 <section key={c.id} id={`course-${c.id}`} className="course" aria-labelledby={`h-${c.id}`}>
                   <div className="course-head">
-                    <h2 id={`h-${c.id}`}>{c.plural}</h2>
+                    <h2 id={`h-${c.id}`} tabIndex={-1}>
+                      {c.plural}
+                    </h2>
                     {goal > 0 && (
                       <span className={`tally ${state}`}>
                         <span className="ticks small" aria-hidden>
@@ -299,11 +316,12 @@ export default function EventBoard({
           dish={sheet.dish}
           initialCategory={sheet.category}
           onClose={() => setSheet(null)}
-          onSaved={(text, id, isNew) => {
+          onSaved={(text, to, isNew) => {
+            landing.current = to;
             setSheet(null);
             setSlip({ text, key: Date.now() });
-            if (isNew && id) {
-              setFresh(id);
+            if (isNew && to.dishId) {
+              setFresh(to.dishId);
               setCourse("all");
               setDiet([]);
             }
@@ -338,6 +356,8 @@ function DishLine({
   const Icon = COURSE_ICON[dish.category] ?? Soup;
   return (
     <article
+      data-dish-id={dish.id}
+      tabIndex={-1}
       className={`dish${fresh ? " fresh" : ""}${dish.canEdit ? " editable" : ""}`}
       aria-label={`${dish.name}, brought by ${dish.user_name}`}
     >
@@ -411,7 +431,7 @@ function DishSheet({
   dish?: BoardDish;
   initialCategory: Category;
   onClose: () => void;
-  onSaved: (message: string, id: number | undefined, isNew: boolean) => void;
+  onSaved: (message: string, to: Landing, isNew: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -426,7 +446,10 @@ function DishSheet({
   }, []);
 
   useEffect(() => {
-    if (state.ok && state.message) onSaved(state.message, state.id, !dish);
+    if (state.ok && state.message) {
+      ref.current?.close();
+      onSaved(state.message, { dishId: state.id, category }, !dish);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.nonce]);
 
@@ -589,7 +612,8 @@ function DishSheet({
               fd.set("slug", slug);
               startRemove(async () => {
                 await removeDish(fd);
-                onSaved(`${dish.name} is off the menu.`, undefined, false);
+                ref.current?.close();
+                onSaved(`${dish.name} is off the menu.`, { category: dish.category }, false);
               });
             }}
           >
