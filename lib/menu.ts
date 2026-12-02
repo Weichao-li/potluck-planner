@@ -51,6 +51,9 @@ export function coveredCount(slots: Slots, countByCategory: Partial<Record<Categ
   return CATEGORY_IDS.reduce((n, c) => n + Math.min(countByCategory[c] ?? 0, slots[c] ?? 0), 0);
 }
 
+/** How many dishes the host asked for across every course. */
+export const totalSlots = (slots: Slots) => CATEGORY_IDS.reduce((n, c) => n + (slots[c] ?? 0), 0);
+
 /** "an appetiser", "a main" */
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 

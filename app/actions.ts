@@ -28,16 +28,10 @@ import {
   reset,
 } from "@/lib/ratelimit";
 import * as api from "@/lib/potluck";
-import { isPhotoUrl } from "@/lib/photos";
-import { CATEGORY_IDS, TAG_IDS, categoryLabel, withArticle, type Category } from "@/lib/menu";
-import { LIMITS } from "@/lib/limits";
+import { categoryLabel, withArticle } from "@/lib/menu";
+import { field as str, parseDish, parseEvent, parseLogin, parseSignup } from "@/lib/validation";
 
 export type FormState = { error?: string; ok?: boolean; message?: string; nonce?: number; id?: number };
-
-const str = (fd: FormData, k: string, max = 200) =>
-  String(fd.get(k) ?? "")
-    .trim()
-    .slice(0, max);
 
 async function requireUser() {
   const user = await currentUser();
@@ -54,16 +48,10 @@ function lockedMessage(key: string) {
 }
 
 export async function signup(_: FormState, fd: FormData): Promise<FormState> {
-  const name = str(fd, "name", 60);
-  const username = str(fd, "username", 30).toLowerCase();
-  const password = String(fd.get("password") ?? "");
-  const join = str(fd, "join", 80);
-
-  if (!name) return { error: "Tell us your name so friends know who's bringing what." };
-  if (!/^[a-z0-9_.-]{3,30}$/.test(username))
-    return { error: "Username: 3–30 letters, numbers, dots, dashes or underscores." };
-  if (password.length < 8) return { error: "Password must be at least 8 characters." };
-  if (usernameTaken(username)) return { error: "That username is taken. Try another, or log in." };
+  const parsed = parseSignup(fd);
+  if (parsed.error !== undefined) return { error: parsed.error };
+  const { name, username, password, join } = parsed.data;
+  if (usernameTaken(username)) return { error: TAKEN };
 
   // Counted only after validation, so typos and taken names don't use up the budget.
   // Without a proxy IP, a generous global cap still stops floods without hitting a class demo.
@@ -74,14 +62,15 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   if (!signupOk) return { error: "Too many new accounts from here. Please try again later." };
 
   const user = createUser(username, name, password);
+  if (!user) return { error: TAKEN }; // someone took it between the check and the insert
   await startSession(user.id);
   return afterAuth(user.id, join);
 }
 
+const TAKEN = "That username is taken. Try another, or log in.";
+
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
-  const username = str(fd, "username", 30).toLowerCase();
-  const password = String(fd.get("password") ?? "");
-  const join = str(fd, "join", 80);
+  const { username, password, join } = parseLogin(fd).data!;
 
   const userKey = `login:${username}`;
   const ip = clientIp((await headers()).get("x-forwarded-for"));
@@ -122,39 +111,10 @@ export async function logout() {
 
 // ---- events ---------------------------------------------------------------
 
-/** True only for a real calendar date and time, e.g. not 2026-02-30 or 25:61. */
-function isRealLocalDateTime(s: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
-  if (!m) return false;
-  const [y, mo, d, h, mi] = m.slice(1).map(Number);
-  const t = new Date(Date.UTC(y, mo - 1, d, h, mi));
-  return (
-    t.getUTCFullYear() === y &&
-    t.getUTCMonth() === mo - 1 &&
-    t.getUTCDate() === d &&
-    t.getUTCHours() === h &&
-    t.getUTCMinutes() === mi
-  );
-}
-
-function readEventForm(fd: FormData) {
-  const data: api.EventInput = {
-    title: str(fd, "title", LIMITS.title),
-    starts_at: str(fd, "starts_at", 20),
-    location: str(fd, "location", LIMITS.location),
-    note: str(fd, "note", LIMITS.note),
-    slots: api.cleanSlots(Object.fromEntries(CATEGORY_IDS.map((c) => [c, fd.get(`slot_${c}`)]))),
-  };
-  if (!data.title) return { error: "Give your potluck a name." } as const;
-  if (!isRealLocalDateTime(data.starts_at)) return { error: "Pick a date and time." } as const;
-  if (Object.keys(data.slots).length === 0) return { error: "Add at least one dish slot." } as const;
-  return { data } as const;
-}
-
 export async function createEventAction(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = readEventForm(fd);
-  if ("error" in parsed) return { error: parsed.error };
+  const parsed = parseEvent(fd);
+  if (parsed.error !== undefined) return { error: parsed.error };
   const slug = api.createEvent(user.id, parsed.data);
   redirect(`/e/${slug}?created=1`);
 }
@@ -180,8 +140,8 @@ async function requireHost(slug: string) {
 export async function updateEventAction(_: FormState, fd: FormData): Promise<FormState> {
   const { ev, isHost } = await findEventForUser(str(fd, "slug"));
   if (!isHost) return { error: "Only the host can edit this potluck." };
-  const parsed = readEventForm(fd);
-  if ("error" in parsed) return { error: parsed.error };
+  const parsed = parseEvent(fd);
+  if (parsed.error !== undefined) return { error: parsed.error };
   api.updateEvent(ev.id, parsed.data);
   revalidatePath(`/e/${ev.slug}`);
   redirect(`/e/${ev.slug}`);
@@ -217,43 +177,29 @@ export async function saveDish(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireUser();
   const ev = api.getEvent(str(fd, "slug"));
   if (!ev) return { error: "This potluck no longer exists." };
-  if (!api.isMember(ev.id, user.id)) return { error: "Join this potluck first." };
+  const parsed = parseDish(fd);
+  if (parsed.error !== undefined) return { error: parsed.error };
+  const { id, ...dish } = parsed.data;
 
-  const id = Number(fd.get("id")) || 0;
-  const name = str(fd, "name", LIMITS.dishName);
-  const category = str(fd, "category") as Category;
-  const tags = fd
-    .getAll("tags")
-    .map(String)
-    .filter((t) => (TAG_IDS as string[]).includes(t));
-  const notes = str(fd, "notes", LIMITS.dishNotes);
-  const photo = str(fd, "photo", LIMITS.photo);
-
-  if (!name) return { error: "What are you bringing?" };
-  if (!CATEGORY_IDS.includes(category)) return { error: "Pick a course." };
-  if (photo && !isPhotoUrl(photo)) return { error: "The photo link should start with https://" };
-  const dup = api.findDuplicate(ev.id, name, id || undefined);
-  if (dup) return { error: `${dup.user_name} is already bringing “${dup.name}”. Maybe something else?` };
-
-  const payload = { name, category, tags, notes, photo };
-  if (id) {
-    const dish = api.getDish(id);
-    if (!dish || dish.event_id !== ev.id) return { error: "That dish was removed." };
-    if (!api.canEditDish(dish, ev, user.id))
-      return { error: "Only the person who brought it (or the host) can edit it." };
-    api.updateDish(id, payload);
-    revalidatePath(`/e/${ev.slug}`);
-    return { ok: true, message: `Updated “${name}”.`, nonce: Date.now(), id };
+  const result = api.saveDishFor(ev, user.id, id, dish);
+  if (!result.ok) {
+    switch (result.reason) {
+      case "not-member":
+        return { error: "Join this potluck first." };
+      case "gone":
+        return { error: "That dish was removed." };
+      case "not-allowed":
+        return { error: "Only the person who brought it (or the host) can edit it." };
+      case "duplicate":
+        return { error: `${result.user_name} is already bringing “${result.name}”. Maybe something else?` };
+    }
   }
 
-  const newId = api.addDish(ev.id, user.id, payload);
   revalidatePath(`/e/${ev.slug}`);
-  return {
-    ok: true,
-    message: `${name} is on the menu. Thanks for bringing ${withArticle(categoryLabel(category).toLowerCase())}!`,
-    nonce: Date.now(),
-    id: newId,
-  };
+  const message = id
+    ? `Updated “${dish.name}”.`
+    : `${dish.name} is on the menu. Thanks for bringing ${withArticle(categoryLabel(dish.category).toLowerCase())}!`;
+  return { ok: true, message, nonce: Date.now(), id: result.id };
 }
 
 export async function removeDish(fd: FormData) {

@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent worktrees and local tool state (not part of the app).
+    ".claude/**",
   ]),
 ]);
 

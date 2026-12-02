@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { createEventAction, updateEventAction } from "@/app/actions";
-import { CATEGORIES, type Slots } from "@/lib/menu";
+import { CATEGORIES, totalSlots, type Slots } from "@/lib/menu";
 import { LIMITS } from "@/lib/limits";
 import { useFormAction } from "./useFormAction";
 
@@ -15,7 +15,7 @@ export default function EventForm({ initial }: { initial?: Initial }) {
   const editing = !!initial?.slug;
   const [state, onSubmit, pending] = useFormAction(editing ? updateEventAction : createEventAction);
   const [slots, setSlots] = useState<Slots>(initial?.slots ?? DEFAULT_SLOTS);
-  const total = Object.values(slots).reduce((a, b) => a + (b ?? 0), 0);
+  const total = totalSlots(slots);
   const bump = (id: keyof Slots, d: number) =>
     setSlots((s) => ({ ...s, [id]: Math.max(0, Math.min(LIMITS.slotMax, (s[id] ?? 0) + d)) }));
 

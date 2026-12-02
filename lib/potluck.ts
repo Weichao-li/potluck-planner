@@ -1,8 +1,10 @@
 import "server-only";
 import crypto from "node:crypto";
 import { db } from "./db";
-import { CATEGORY_IDS, MAX_MEMBERS, coveredCount, type Category, type Slots } from "./menu";
-import { LIMITS } from "./limits";
+import { MAX_MEMBERS, coveredCount, type Category, type Slots } from "./menu";
+import { readStoredSlots, readStoredTags, type DishInput, type EventInput } from "./validation";
+
+export type { DishInput, EventInput };
 
 /**
  * Data-access layer ("potluck API"). Pages and server actions go through these
@@ -40,8 +42,7 @@ export type Dish = {
 export type Member = { id: number; name: string; username: string };
 
 type RawEvent = Omit<EventRow, "slots"> & { slots: string };
-const parseEvent = (r: RawEvent | undefined): EventRow | null =>
-  r ? { ...r, slots: JSON.parse(r.slots) as Slots } : null;
+const parseEvent = (r: RawEvent | undefined): EventRow | null => (r ? { ...r, slots: readStoredSlots(r.slots) } : null);
 
 const EVENT_SELECT = `SELECT e.*, u.name AS host_name FROM events e JOIN users u ON u.id = e.host_id`;
 
@@ -85,15 +86,6 @@ export function eventsForUser(userId: number) {
   });
 }
 
-export function cleanSlots(input: Record<string, unknown>): Slots {
-  const out: Slots = {};
-  for (const c of CATEGORY_IDS) {
-    const n = Math.max(0, Math.min(LIMITS.slotMax, Math.floor(Number(input[c]) || 0)));
-    if (n > 0) out[c] = n;
-  }
-  return out;
-}
-
 /**
  * The invite slug is the only thing that lets someone find and join a potluck,
  * so it must be unguessable: 96 random bits, and no title in the URL.
@@ -101,8 +93,6 @@ export function cleanSlots(input: Record<string, unknown>): Slots {
 function makeSlug() {
   return crypto.randomBytes(12).toString("base64url");
 }
-
-export type EventInput = { title: string; starts_at: string; location: string; note: string; slots: Slots };
 
 export function createEvent(hostId: number, data: EventInput) {
   const slug = makeSlug();
@@ -155,15 +145,20 @@ export function memberCount(eventId: number) {
   return (db.prepare("SELECT COUNT(*) n FROM members WHERE event_id = ?").get(eventId) as { n: number }).n;
 }
 
-/** Adds a member if there is room. Returns false when the potluck is full. */
+/**
+ * Adds a member if there is room. Returns false when the potluck is full.
+ * Check and insert run in one IMMEDIATE transaction, so a double submit can't
+ * squeeze an eleventh guest in or hit the primary key.
+ */
 export function joinEvent(eventId: number, userId: number): boolean {
-  if (isMember(eventId, userId)) return true;
-  const tx = db.transaction(() => {
-    if (memberCount(eventId) >= MAX_MEMBERS) return false;
-    db.prepare("INSERT INTO members (event_id, user_id) VALUES (?, ?)").run(eventId, userId);
-    return true;
-  });
-  return tx();
+  return db
+    .transaction(() => {
+      if (isMember(eventId, userId)) return true;
+      if (memberCount(eventId) >= MAX_MEMBERS) return false;
+      db.prepare("INSERT INTO members (event_id, user_id) VALUES (?, ?)").run(eventId, userId);
+      return true;
+    })
+    .immediate();
 }
 
 export function leaveEvent(eventId: number, userId: number) {
@@ -177,7 +172,7 @@ export function leaveEvent(eventId: number, userId: number) {
 // ---- dishes ---------------------------------------------------------------
 
 type RawDish = Omit<Dish, "tags"> & { tags: string };
-const parseDish = (r: RawDish): Dish => ({ ...r, tags: r.tags ? r.tags.split(",") : [] });
+const parseDish = (r: RawDish): Dish => ({ ...r, tags: readStoredTags(r.tags) });
 
 export function dishes(eventId: number): Dish[] {
   return (
@@ -206,22 +201,52 @@ export function findDuplicate(eventId: number, name: string, exceptId?: number) 
     .get(eventId, name, exceptId ?? -1) as { name: string; user_name: string } | undefined;
 }
 
-export type DishInput = { name: string; category: Category; tags: string[]; notes: string; photo: string };
+export type SaveResult =
+  | { ok: true; id: number }
+  | { ok: false; reason: "not-member" | "gone" | "not-allowed" }
+  | { ok: false; reason: "duplicate"; name: string; user_name: string };
 
-export function addDish(eventId: number, userId: number, d: DishInput) {
-  return Number(
-    db
-      .prepare(
-        `INSERT INTO dishes (event_id, user_id, name, category, tags, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(eventId, userId, d.name, d.category, d.tags.join(","), d.notes, d.photo).lastInsertRowid
-  );
-}
+const isUniqueViolation = (err: unknown) => (err as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE";
 
-export function updateDish(id: number, d: DishInput) {
-  db.prepare(
-    `UPDATE dishes SET name = ?, category = ?, tags = ?, notes = ?, photo = ?, updated_at = datetime('now') WHERE id = ?`
-  ).run(d.name, d.category, d.tags.join(","), d.notes, d.photo, id);
+/**
+ * Adds a dish, or updates one when `id` is set. Every rule (membership, who may
+ * edit, no duplicate names) is checked inside the same IMMEDIATE transaction as
+ * the write, and a unique index backs up the duplicate rule.
+ */
+export function saveDishFor(event: EventRow, userId: number, id: number, d: DishInput): SaveResult {
+  const duplicate = (): SaveResult => {
+    const dup = findDuplicate(event.id, d.name, id || undefined);
+    return dup ? { ok: false, reason: "duplicate", ...dup } : { ok: false, reason: "gone" };
+  };
+  try {
+    return db
+      .transaction((): SaveResult => {
+        if (!isMember(event.id, userId)) return { ok: false, reason: "not-member" };
+        if (findDuplicate(event.id, d.name, id || undefined)) return duplicate();
+        if (id) {
+          const dish = getDish(id);
+          if (!dish || dish.event_id !== event.id) return { ok: false, reason: "gone" };
+          if (!canEditDish(dish, event, userId)) return { ok: false, reason: "not-allowed" };
+          db.prepare(
+            `UPDATE dishes SET name = ?, category = ?, tags = ?, notes = ?, photo = ?, updated_at = datetime('now')
+             WHERE id = ?`
+          ).run(d.name, d.category, d.tags.join(","), d.notes, d.photo, id);
+          return { ok: true, id };
+        }
+        const newId = Number(
+          db
+            .prepare(
+              `INSERT INTO dishes (event_id, user_id, name, category, tags, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(event.id, userId, d.name, d.category, d.tags.join(","), d.notes, d.photo).lastInsertRowid
+        );
+        return { ok: true, id: newId };
+      })
+      .immediate();
+  } catch (err) {
+    if (isUniqueViolation(err)) return duplicate();
+    throw err;
+  }
 }
 
 export function deleteDish(id: number) {

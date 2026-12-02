@@ -6,6 +6,7 @@ data/
 node_modules/
 package-lock.json
 next-env.d.ts
+.claude/
 
 # Prose and design-tool files are hand-formatted
 *.md
