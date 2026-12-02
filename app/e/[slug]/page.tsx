@@ -55,13 +55,13 @@ export default async function EventPage({ params, searchParams }: Props) {
             <span>
               <CalendarDays size={17} aria-hidden /> {formatWhen(ev.starts_at)}
             </span>
-            {ev.location && (
+            {member && ev.location && (
               <a href={mapsLink(ev.location)} target="_blank" rel="noreferrer">
                 <MapPin size={17} aria-hidden /> {ev.location}
               </a>
             )}
           </div>
-          {ev.note && (
+          {member && ev.note && (
             <p className="ev-note">
               <b>{isHost ? "Your note:" : `From ${ev.host_name.split(" ")[0]}:`}</b> {ev.note}
             </p>
@@ -71,8 +71,13 @@ export default async function EventPage({ params, searchParams }: Props) {
             <div className="seats" aria-label={`${people.length} of ${MAX_MEMBERS} seats taken`}>
               <span className="seat-row" aria-hidden>
                 {people.map((p) => (
-                  <span key={p.id} className={`seat${p.id === ev.host_id ? " host" : ""}`} title={p.name}>
-                    {p.name.slice(0, 1).toUpperCase()}
+                  // Guests' names stay private until you take a seat.
+                  <span
+                    key={p.id}
+                    className={`seat${p.id === ev.host_id ? " host" : ""}`}
+                    title={member ? p.name : undefined}
+                  >
+                    {member ? p.name.slice(0, 1).toUpperCase() : ""}
                   </span>
                 ))}
                 {Array.from({ length: seatsLeft }, (_, i) => (
@@ -207,7 +212,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         <div className="wrap wide locked">
           <h2>The menu is for guests</h2>
           <p>
-            Take a seat to see what everyone is bringing and claim a dish. There{" "}
+            Take a seat to see the address, who&apos;s coming and what everyone is bringing. There{" "}
             {seatsLeft === 1 ? "is 1 seat" : `are ${seatsLeft} seats`} left at this table.
           </p>
         </div>
