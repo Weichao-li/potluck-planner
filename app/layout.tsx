@@ -28,7 +28,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             {user ? (
               <div className="who-me">
-                <span className="name">{user.name}</span>
+                <Link href="/account" className="name" title="Your account">
+                  {user.name}
+                </Link>
                 <span className="seal" aria-hidden>
                   {user.name.slice(0, 1).toUpperCase()}
                 </span>

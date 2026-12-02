@@ -2,7 +2,29 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createUser, currentUser, endSession, startSession, usernameTaken, verifyUser } from "@/lib/auth";
+import { headers } from "next/headers";
+import {
+  createUser,
+  currentUser,
+  deleteUser,
+  endSession,
+  passwordMatches,
+  startSession,
+  usernameTaken,
+  verifyUser,
+} from "@/lib/auth";
+import {
+  LOGIN_MAX_PER_IP,
+  LOGIN_MAX_PER_USER,
+  LOGIN_WINDOW_MS,
+  SIGNUP_MAX_PER_IP,
+  SIGNUP_WINDOW_MS,
+  clientIp,
+  consume,
+  isLimited,
+  minutesLeft,
+  reset,
+} from "@/lib/ratelimit";
 import * as api from "@/lib/potluck";
 import { isPhotoUrl } from "@/lib/photos";
 import { CATEGORY_IDS, TAG_IDS, categoryLabel, withArticle, type Category } from "@/lib/menu";
@@ -29,6 +51,10 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   const password = String(fd.get("password") ?? "");
   const join = str(fd, "join", 80);
 
+  const ip = clientIp((await headers()).get("x-forwarded-for"));
+  if (!consume(`signup:${ip}`, SIGNUP_MAX_PER_IP, SIGNUP_WINDOW_MS))
+    return { error: "Too many new accounts from here. Please try again later." };
+
   if (!name) return { error: "Tell us your name so friends know who's bringing what." };
   if (!/^[a-z0-9_.-]{3,30}$/.test(username))
     return { error: "Username: 3–30 letters, numbers, dots, dashes or underscores." };
@@ -44,8 +70,19 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const username = str(fd, "username", 30).toLowerCase();
   const password = String(fd.get("password") ?? "");
   const join = str(fd, "join", 80);
+
+  const userKey = `login:${username}`;
+  const ipKey = `login-ip:${clientIp((await headers()).get("x-forwarded-for"))}`;
+  if (isLimited(userKey, LOGIN_MAX_PER_USER) || isLimited(ipKey, LOGIN_MAX_PER_IP))
+    return { error: `Too many failed log-in attempts. Try again in about ${minutesLeft(userKey)} minutes.` };
+
   const user = verifyUser(username, password);
-  if (!user) return { error: "Username or password doesn't match." };
+  if (!user) {
+    consume(userKey, LOGIN_MAX_PER_USER, LOGIN_WINDOW_MS);
+    consume(ipKey, LOGIN_MAX_PER_IP, LOGIN_WINDOW_MS);
+    return { error: "Username or password doesn't match." };
+  }
+  reset(userKey);
   await startSession(user.id);
   return afterAuth(user.id, join);
 }
@@ -210,5 +247,38 @@ export async function removeDish(fd: FormData) {
   if (!ev || ev.id !== dish.event_id) return;
   if (!api.canEditDish(dish, ev, user.id)) return;
   api.deleteDish(dish.id);
+  revalidatePath(`/e/${ev.slug}`);
+}
+
+// ---- account --------------------------------------------------------------
+
+/** Deletes the signed-in account. Hosted potlucks go too, for everyone. */
+export async function deleteAccountAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const key = `delete:${user.id}`;
+  if (isLimited(key, LOGIN_MAX_PER_USER)) return { error: "Too many attempts. Try again in a few minutes." };
+
+  // Accept either the username or the password, so the check is never the only barrier.
+  const typed = String(fd.get("confirm") ?? "").trim();
+  const ok = typed.toLowerCase() === user.username || passwordMatches(user.id, typed);
+  if (!ok) {
+    consume(key, LOGIN_MAX_PER_USER, LOGIN_WINDOW_MS);
+    return { error: "That doesn't match your username or password." };
+  }
+
+  deleteUser(user.id); // cascades to sessions, hosted events, memberships and dishes
+  await endSession();
+  redirect("/");
+}
+
+// ---- host tools -----------------------------------------------------------
+
+/** Host removes a guest (for example, someone who joined from a link that leaked). */
+export async function removeMemberAction(fd: FormData) {
+  const { ev } = await requireHost(str(fd, "slug"));
+  const userId = Number(fd.get("user_id"));
+  if (!Number.isInteger(userId) || userId <= 0 || userId === ev.host_id) return;
+  if (!api.isMember(ev.id, userId)) return;
+  api.leaveEvent(ev.id, userId);
   revalidatePath(`/e/${ev.slug}`);
 }
