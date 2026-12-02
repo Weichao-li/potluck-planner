@@ -9,7 +9,10 @@ import { CATEGORY_IDS, TAG_IDS, categoryLabel, withArticle, type Category } from
 
 export type FormState = { error?: string; ok?: boolean; message?: string; nonce?: number; id?: number };
 
-const str = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
+const str = (fd: FormData, k: string, max = 200) =>
+  String(fd.get(k) ?? "")
+    .trim()
+    .slice(0, max);
 
 async function requireUser() {
   const user = await currentUser();
@@ -138,7 +141,10 @@ export async function saveDish(_: FormState, fd: FormData): Promise<FormState> {
   const id = Number(fd.get("id")) || 0;
   const name = str(fd, "name", 80);
   const category = str(fd, "category") as Category;
-  const tags = fd.getAll("tags").map(String).filter((t) => (TAG_IDS as string[]).includes(t));
+  const tags = fd
+    .getAll("tags")
+    .map(String)
+    .filter((t) => (TAG_IDS as string[]).includes(t));
   const notes = str(fd, "notes", 200);
   const photo = str(fd, "photo", 500);
 
@@ -152,7 +158,8 @@ export async function saveDish(_: FormState, fd: FormData): Promise<FormState> {
   if (id) {
     const dish = api.getDish(id);
     if (!dish || dish.event_id !== ev.id) return { error: "That dish was removed." };
-    if (!api.canEditDish(dish, ev, user.id)) return { error: "Only the person who brought it (or the host) can edit it." };
+    if (!api.canEditDish(dish, ev, user.id))
+      return { error: "Only the person who brought it (or the host) can edit it." };
     api.updateDish(id, payload);
     revalidatePath(`/e/${ev.slug}`);
     return { ok: true, message: `Updated “${name}”.`, nonce: Date.now(), id };
