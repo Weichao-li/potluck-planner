@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import { eventsForUser } from "@/lib/potluck";
-import { MAX_MEMBERS } from "@/lib/menu";
+import { MAX_MEMBERS, givenName } from "@/lib/menu";
 import { formatTime } from "@/lib/format";
 
 export default async function Home() {
@@ -14,7 +14,7 @@ export default async function Home() {
     <>
       <section className="band">
         <div className="wrap wide hero compact">
-          <h1>{user.name.split(" ")[0]}&apos;s potlucks</h1>
+          <h1>{givenName(user.name)}&apos;s potlucks</h1>
           <div style={{ marginTop: 22 }}>
             <Link href="/new" className="btn">
               <Plus size={18} aria-hidden /> Host a potluck
@@ -87,45 +87,45 @@ function Landing() {
 
           <figure className="menu-card" aria-label="Example menu">
             <div className="mc-head">
-              <h2>Autumn Harvest</h2>
-              <p>Saturday, 6.30 pm · Maya&apos;s place</p>
+              <h2>Year-End Makan</h2>
+              <p>Saturday, 7 pm · Maya&apos;s place</p>
             </div>
             <div className="mc-course">
               <span className="sc">Mains</span>
-              <div className="dish">
-                <span className="name">Butternut squash lasagna</span>
+              <div className="mc-line">
+                <span className="name">Chicken curry</span>
                 <span className="leader" />
                 <span className="by">Maya</span>
               </div>
-              <div className="open-line" style={{ cursor: "default" }}>
+              <div className="mc-line open">
                 <span className="name">Open main</span>
                 <span className="leader" />
-                <span className="claim">
-                  <Plus size={16} aria-hidden /> Claim
+                <span className="by">
+                  <Plus size={15} aria-hidden /> Claim
                 </span>
               </div>
             </div>
             <div className="mc-course">
               <span className="sc">Sides</span>
-              <div className="dish">
-                <span className="name">Maple-roasted carrots</span>
+              <div className="mc-line">
+                <span className="name">Sambal kangkong</span>
                 <span className="leader" />
-                <span className="by">Sam</span>
+                <span className="by">Leo</span>
                 <div className="details">
                   <span className="diet">Vegan</span>
-                  <span className="diet">Gluten-Free</span>
+                  <span className="diet spicy">Spicy</span>
                 </div>
               </div>
             </div>
             <div className="mc-course">
               <span className="sc">Drinks</span>
-              <div className="dish" style={{ borderBottom: 0 }}>
-                <span className="name">Mulled apple cider</span>
+              <div className="mc-line" style={{ borderBottom: 0 }}>
+                <span className="name">Bandung</span>
                 <span className="leader" />
-                <span className="by">Leo</span>
+                <span className="by">Daniel</span>
               </div>
             </div>
-            <figcaption className="mc-foot">6 of 8 dishes claimed · still needed: 1 main, 1 dessert</figcaption>
+            <figcaption className="mc-foot">6 of 9 dishes claimed · still needed: 1 main, 1 side, 1 dessert</figcaption>
           </figure>
         </div>
       </section>

@@ -1,7 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  CakeSlice,
+  Check,
+  CupSoda,
+  Drumstick,
+  Pencil,
+  Plus,
+  Salad,
+  ShoppingBasket,
+  Soup,
+  Trash2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { removeDish, saveDish } from "@/app/actions";
 import {
   CATEGORIES,
@@ -9,6 +22,7 @@ import {
   TAGS,
   categoryLabel,
   tagLabel,
+  givenName,
   withArticle,
   type Category,
   type Slots,
@@ -30,32 +44,62 @@ export type BoardDish = {
 
 type SheetState = { key: number; dish?: BoardDish; category: Category } | null;
 
+const COURSE_ICON: Record<Category, LucideIcon> = {
+  appetizer: Drumstick,
+  main: Soup,
+  side: Salad,
+  dessert: CakeSlice,
+  drink: CupSoda,
+  supplies: ShoppingBasket,
+};
+
+const listJoin = (items: string[]) =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
+/** "Feeds 10" / "feeds 8" anywhere in the notes counts toward the servings tally. */
+const servingsOf = (notes: string) => Number(/feeds\s+(?:about\s+)?(\d{1,3})/i.exec(notes)?.[1] ?? 0);
+
 export default function EventBoard({
   slug,
   slots,
   dishes,
   meId,
+  guests,
 }: {
   slug: string;
   slots: Slots;
   dishes: BoardDish[];
   meId: number;
+  guests: ReactNode;
 }) {
   const [course, setCourse] = useState<Category | "all">("all");
   const [diet, setDiet] = useState<string[]>([]);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [slip, setSlip] = useState<{ text: string; key: number } | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
+  const [photo, setPhoto] = useState<BoardDish | null>(null);
   const opened = useRef(0);
 
   const courses = CATEGORIES.filter((c) => (slots[c.id] ?? 0) > 0 || dishes.some((d) => d.category === c.id));
   const countIn = (id: Category) => dishes.filter((d) => d.category === id).length;
   const firstOpen = courses.find((c) => countIn(c.id) < (slots[c.id] ?? 0))?.id ?? courses[0]?.id ?? "main";
 
+  // menu progress: a slot counts as covered once someone brings a dish of that course
+  const slotted = CATEGORIES.filter((c) => (slots[c.id] ?? 0) > 0);
+  const target = slotted.reduce((n, c) => n + (slots[c.id] ?? 0), 0);
+  const covered = slotted.reduce((n, c) => n + Math.min(countIn(c.id), slots[c.id] ?? 0), 0);
+  const needs = slotted.map((c) => ({ id: c.id, n: (slots[c.id] ?? 0) - countIn(c.id) })).filter((x) => x.n > 0);
+  const dietCounts = TAGS.map((t) => ({ ...t, n: dishes.filter((d) => d.tags.includes(t.id)).length })).filter(
+    (t) => t.n > 0
+  );
+  const servings = dishes.reduce((n, d) => n + servingsOf(d.notes), 0);
+  const mine = dishes.filter((d) => d.user_id === meId);
+
   const open = (category: Category, dish?: BoardDish) => {
     opened.current += 1;
     setSheet({ key: opened.current, category, dish });
   };
+  const toggleDiet = (id: string) => setDiet((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
 
   // The "Bring a dish" button in the page header lives outside this component.
   useEffect(() => {
@@ -79,106 +123,167 @@ export default function EventBoard({
   const anyMatch = shown.some((c) => dishes.some((d) => d.category === c.id && matches(d)));
 
   return (
-    <div>
-      <div className="filters">
-        <div className="tabs" role="group" aria-label="Show course">
-          <button className="tab" aria-pressed={course === "all"} onClick={() => setCourse("all")}>
-            Whole menu
-          </button>
-          {courses.map((c) => (
-            <button
-              key={c.id}
-              className="tab"
-              aria-pressed={course === c.id}
-              onClick={() => setCourse(course === c.id ? "all" : c.id)}
-            >
-              {c.plural}
-            </button>
-          ))}
-        </div>
-        <div className="diet-filter" role="group" aria-label="Only show dishes that are">
-          <span className="sc">Only</span>
-          {TAGS.map((t) => (
-            <button
-              key={t.id}
-              className="toggle sage"
-              aria-pressed={diet.includes(t.id)}
-              onClick={() => setDiet((f) => (f.includes(t.id) ? f.filter((x) => x !== t.id) : [...f, t.id]))}
-            >
-              <Check size={14} className="tick" aria-hidden />
-              {t.label}
-            </button>
-          ))}
-          {filtering && (
-            <button className="link-btn" style={{ flex: "none", fontSize: 13 }} onClick={() => setDiet([])}>
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="menu">
-        {filtering && !anyMatch && (
-          <div className="no-match course">
-            <h2>Nothing {diet.map(tagLabel).join(" and ").toLowerCase()} yet</h2>
-            <p>No dish on the menu is tagged that way so far. You could be the one to bring it.</p>
-          </div>
-        )}
-
-        {shown.map((c) => {
-          const all = dishes.filter((d) => d.category === c.id);
-          const list = all.filter(matches);
-          const target = slots[c.id] ?? 0;
-          const openCount = Math.max(0, target - all.length);
-          if (filtering && list.length === 0) return null;
-          const state = target === 0 ? "" : openCount > 0 ? "need" : "full";
-          return (
-            <section key={c.id} id={`course-${c.id}`} className="course" aria-labelledby={`h-${c.id}`}>
-              <div className="course-head">
-                <h2 id={`h-${c.id}`}>{c.plural}</h2>
-                {target > 0 && (
-                  <span className={`tally ${state}`}>
-                    <span className="ticks small" aria-hidden>
-                      {Array.from({ length: target }, (_, i) => (
-                        <i key={i} className={i < all.length ? "on" : ""} />
-                      ))}
-                    </span>
-                    <span className="sc num">
-                      {Math.min(all.length, target)} of {target}
-                    </span>
-                  </span>
-                )}
-              </div>
-
-              {list.map((d) => (
-                <DishLine
-                  key={d.id}
-                  dish={d}
-                  slug={slug}
-                  mine={d.user_id === meId}
-                  fresh={d.id === fresh}
-                  onEdit={() => open(d.category, d)}
-                />
+    <>
+      <section className="needed" aria-label="Menu progress">
+        <div className="wrap wide">
+          <div className="capacity">
+            <span className="ticks" aria-hidden>
+              {Array.from({ length: target }, (_, i) => (
+                <i key={i} className={i < covered ? "on" : ""} />
               ))}
+            </span>
+            <span className="num">
+              {covered} of {target} dishes claimed
+              {servings > 0 && <span className="feeds"> · feeds about {servings}</span>}
+            </span>
+          </div>
 
-              {!filtering &&
-                Array.from({ length: openCount }, (_, i) => (
-                  <button key={`open-${i}`} className="open-line" onClick={() => open(c.id)}>
-                    <span className="name">Open {c.label.toLowerCase()}</span>
-                    <span className="leader" aria-hidden />
-                    <span className="claim">
-                      <Plus size={16} aria-hidden /> Claim
-                    </span>
+          <div className={`what${needs.length ? "" : " done"}`}>
+            {needs.length ? (
+              <>
+                <span>Still needed:</span>
+                {needs.map((x) => (
+                  <button key={x.id} type="button" className="need-chip" onClick={() => open(x.id)}>
+                    <Plus size={14} aria-hidden />
+                    {x.n} {categoryLabel(x.id, x.n).toLowerCase()}
                   </button>
                 ))}
-              {!filtering && openCount === 0 && (
-                <button className="extra" onClick={() => open(c.id)}>
-                  <Plus size={15} aria-hidden /> Bring {withArticle(`extra ${c.label.toLowerCase()}`)}
+              </>
+            ) : (
+              "Every course is covered. Extras welcome."
+            )}
+          </div>
+
+          <p className="mine">
+            {mine.length ? (
+              <>
+                You&apos;re bringing <b>{listJoin(mine.map((d) => d.name))}</b>.
+              </>
+            ) : (
+              <>
+                You haven&apos;t picked a dish yet.{" "}
+                <button type="button" className="link-btn" onClick={() => open(firstOpen)}>
+                  Bring {withArticle(categoryLabel(firstOpen).toLowerCase())}
                 </button>
-              )}
-            </section>
-          );
-        })}
+              </>
+            )}
+          </p>
+
+          {dietCounts.length > 0 && (
+            <div className="diet-line" role="group" aria-label="Show only dishes that are">
+              <span className="sc">Show only</span>
+              {dietCounts.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="diet-chip"
+                  aria-pressed={diet.includes(t.id)}
+                  onClick={() => toggleDiet(t.id)}
+                >
+                  <Check size={13} className="tick" aria-hidden />
+                  <span className="num">{t.n}</span> {t.label.toLowerCase()}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="wrap wide ev-body">
+        <div>
+          <div className="filters">
+            <div className="tabs" role="group" aria-label="Show course">
+              <button className="tab" aria-pressed={course === "all"} onClick={() => setCourse("all")}>
+                Whole menu
+              </button>
+              {courses.map((c) => (
+                <button
+                  key={c.id}
+                  className="tab"
+                  aria-pressed={course === c.id}
+                  onClick={() => setCourse(course === c.id ? "all" : c.id)}
+                >
+                  {c.plural}
+                </button>
+              ))}
+            </div>
+            {filtering && (
+              <div className="filtering" role="status">
+                <span>
+                  Only <b>{diet.map((t) => tagLabel(t).toLowerCase()).join(" + ")}</b>
+                </span>
+                <button className="link-btn" onClick={() => setDiet([])}>
+                  Show everything
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="menu">
+            {filtering && !anyMatch && (
+              <div className="no-match course">
+                <h2>Nothing {diet.map(tagLabel).join(" and ").toLowerCase()} yet</h2>
+                <p>No dish on the menu is tagged that way so far. You could be the one to bring it.</p>
+              </div>
+            )}
+
+            {shown.map((c) => {
+              const all = dishes.filter((d) => d.category === c.id);
+              const list = all.filter(matches);
+              const goal = slots[c.id] ?? 0;
+              const openCount = Math.max(0, goal - all.length);
+              if (filtering && list.length === 0) return null;
+              const state = goal === 0 ? "" : openCount > 0 ? "need" : "full";
+              return (
+                <section key={c.id} id={`course-${c.id}`} className="course" aria-labelledby={`h-${c.id}`}>
+                  <div className="course-head">
+                    <h2 id={`h-${c.id}`}>{c.plural}</h2>
+                    {goal > 0 && (
+                      <span className={`tally ${state}`}>
+                        <span className="ticks small" aria-hidden>
+                          {Array.from({ length: goal }, (_, i) => (
+                            <i key={i} className={i < all.length ? "on" : ""} />
+                          ))}
+                        </span>
+                        <span className="sc num">{openCount > 0 ? `Need ${openCount}` : "Full"}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {list.map((d) => (
+                    <DishLine
+                      key={d.id}
+                      dish={d}
+                      mine={d.user_id === meId}
+                      fresh={d.id === fresh}
+                      onEdit={() => open(d.category, d)}
+                      onPhoto={() => setPhoto(d)}
+                    />
+                  ))}
+
+                  {!filtering &&
+                    Array.from({ length: openCount }, (_, i) => (
+                      <button key={`open-${i}`} className="open-line" onClick={() => open(c.id)}>
+                        <span className="tile open-tile" aria-hidden>
+                          <Plus size={22} />
+                        </span>
+                        <span className="name">Open {c.label.toLowerCase()}</span>
+                        <span className="leader" aria-hidden />
+                        <span className="claim">Claim</span>
+                      </button>
+                    ))}
+                  {!filtering && openCount === 0 && (
+                    <button className="extra" onClick={() => open(c.id)}>
+                      <Plus size={15} aria-hidden /> Bring {withArticle(`extra ${c.label.toLowerCase()}`)}
+                    </button>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+
+        {guests}
       </div>
 
       <div className="dock">
@@ -206,70 +311,92 @@ export default function EventBoard({
         />
       )}
 
+      {photo && <PhotoView dish={photo} onClose={() => setPhoto(null)} />}
+
       {slip && (
         <div className="slip" role="status" key={slip.key}>
           <Check size={18} aria-hidden /> {slip.text}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
 function DishLine({
   dish,
-  slug,
   mine,
   fresh,
   onEdit,
+  onPhoto,
 }: {
   dish: BoardDish;
-  slug: string;
   mine: boolean;
   fresh: boolean;
   onEdit: () => void;
+  onPhoto: () => void;
 }) {
+  const Icon = COURSE_ICON[dish.category] ?? Soup;
   return (
     <article
-      className={`dish${fresh ? " fresh" : ""}${dish.photo ? " has-photo" : ""}`}
+      className={`dish${fresh ? " fresh" : ""}${dish.canEdit ? " editable" : ""}`}
       aria-label={`${dish.name}, brought by ${dish.user_name}`}
     >
-      {dish.photo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="thumb" src={dish.photo} alt="" loading="lazy" referrerPolicy="no-referrer" />
+      {dish.photo ? (
+        <button type="button" className="tile photo" onClick={onPhoto} aria-label={`See a photo of ${dish.name}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={dish.photo} alt="" loading="lazy" referrerPolicy="no-referrer" />
+        </button>
+      ) : (
+        <span className="tile" aria-hidden>
+          <Icon size={24} strokeWidth={1.6} />
+        </span>
       )}
-      <h3 className="name">{dish.name}</h3>
-      <span className="leader" aria-hidden />
-      <span className="by">{mine ? <span className="you">You</span> : dish.user_name.split(" ")[0]}</span>
-      {(dish.tags.length > 0 || dish.notes || dish.canEdit) && (
+      <div className="line">
+        <h3 className="name">{dish.name}</h3>
+        <span className="leader" aria-hidden />
+        <span className="by">{mine ? <span className="you">You</span> : givenName(dish.user_name)}</span>
+      </div>
+      {(dish.tags.length > 0 || dish.notes) && (
         <div className="details">
           {dish.tags.map((t) => (
             <span key={t} className={`diet${t === "spicy" ? " spicy" : ""}`}>
               {tagLabel(t)}
             </span>
           ))}
-          {dish.notes && <span>{dish.notes}</span>}
-          {dish.canEdit && (
-            <span className="tools">
-              <button className="icon-btn" onClick={onEdit} title="Edit" aria-label={`Edit ${dish.name}`}>
-                <Pencil size={16} />
-              </button>
-              <form
-                action={removeDish}
-                onSubmit={(e) => {
-                  if (!confirm(`Take ${dish.name} off the menu? Its line opens up again.`)) e.preventDefault();
-                }}
-              >
-                <input type="hidden" name="id" value={dish.id} />
-                <input type="hidden" name="slug" value={slug} />
-                <button className="icon-btn" title="Remove" aria-label={`Remove ${dish.name}`}>
-                  <Trash2 size={16} />
-                </button>
-              </form>
-            </span>
-          )}
+          {dish.notes && <span className="notes">{dish.notes}</span>}
         </div>
       )}
+      {dish.canEdit ? (
+        <button className="icon-btn edit" onClick={onEdit} title="Edit" aria-label={`Edit ${dish.name}`}>
+          <Pencil size={16} />
+        </button>
+      ) : null}
     </article>
+  );
+}
+
+function PhotoView({ dish, onClose }: { dish: BoardDish; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="photo-dialog"
+      onClose={onClose}
+      onClick={() => ref.current?.close()}
+      aria-label={`${dish.name}, brought by ${dish.user_name}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={dish.photo} alt={dish.name} referrerPolicy="no-referrer" />
+      <p>
+        <b>{dish.name}</b> · brought by {dish.user_name}
+      </p>
+      <button type="button" className="icon-btn close" aria-label="Close" onClick={() => ref.current?.close()}>
+        <X size={22} />
+      </button>
+    </dialog>
   );
 }
 
@@ -291,6 +418,7 @@ function DishSheet({
   const [category, setCategory] = useState<Category>(dish?.category ?? initialCategory);
   const [photo, setPhoto] = useState(dish?.photo ?? "");
   const [state, onSubmit, pending] = useFormAction(saveDish);
+  const [removing, startRemove] = useTransition();
 
   useEffect(() => {
     ref.current?.showModal();
@@ -328,7 +456,7 @@ function DishSheet({
           <X size={22} />
         </button>
       </div>
-      <form onSubmit={onSubmit} className="sheet-body">
+      <form onSubmit={onSubmit} className="sheet-body" id="dish-form">
         <input type="hidden" name="slug" value={slug} />
         {dish && <input type="hidden" name="id" value={dish.id} />}
 
@@ -445,16 +573,36 @@ function DishSheet({
             {state.error}
           </p>
         )}
-
-        <div className="sheet-actions">
-          <button type="button" className="btn line" onClick={() => ref.current?.close()}>
-            Cancel
-          </button>
-          <button className="btn ox" disabled={pending}>
-            {pending ? "Saving…" : dish ? "Save changes" : "Put it on the menu"}
-          </button>
-        </div>
       </form>
+
+      <div className="sheet-actions">
+        {dish && (
+          <button
+            type="button"
+            className="btn line danger-line"
+            aria-label={`Remove ${dish.name}`}
+            disabled={removing}
+            onClick={() => {
+              if (!confirm(`Take ${dish.name} off the menu? Its line opens up again.`)) return;
+              const fd = new FormData();
+              fd.set("id", String(dish.id));
+              fd.set("slug", slug);
+              startRemove(async () => {
+                await removeDish(fd);
+                onSaved(`${dish.name} is off the menu.`, undefined, false);
+              });
+            }}
+          >
+            <Trash2 size={16} aria-hidden /> <span className="wide-label">{removing ? "Removing…" : "Remove"}</span>
+          </button>
+        )}
+        <button type="button" className="btn line" onClick={() => ref.current?.close()}>
+          Cancel
+        </button>
+        <button className="btn ox" form="dish-form" disabled={pending}>
+          {pending ? "Saving…" : dish ? "Save changes" : "Put it on the menu"}
+        </button>
+      </div>
     </dialog>
   );
 }

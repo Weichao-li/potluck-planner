@@ -90,18 +90,21 @@ function seedIfEmpty(db: Database.Database) {
   const addUser = db.prepare("INSERT INTO users (username, name, password_hash) VALUES (?, ?, ?)");
   const people = [
     ["maya", "Maya Tan"],
-    ["sam", "Sam Okafor"],
+    ["farhan", "Farhan Ismail"],
     ["priya", "Priya Raman"],
-    ["leo", "Leo Martins"],
+    ["leo", "Leo Lim"],
+    ["jiawei", "Jia Wei Ong"],
+    ["nurul", "Nurul Huda"],
+    ["daniel", "Daniel Koh"],
   ];
   const ids = people.map(([u, name]) => Number(addUser.run(u, name, hash).lastInsertRowid));
-  const [maya, sam, priya, leo] = ids;
+  const [maya, farhan, , leo, jiawei, nurul, daniel] = ids;
 
   const nextSaturday = (() => {
     const d = new Date();
     d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
     const pad = (x: number) => String(x).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T18:30`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T19:00`;
   })();
 
   const eventId = Number(
@@ -111,12 +114,12 @@ function seedIfEmpty(db: Database.Database) {
          VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
-        "autumn-harvest",
-        "Autumn Harvest & Board Game Night",
+        "year-end-makan",
+        "Year-End Makan & Mahjong Night",
         nextSaturday,
-        "Maya's place, 12 Holland Grove Rd",
-        "Cosy jumpers encouraged. Bring your appetite and your most competitive Catan face. Games start at 8!",
-        JSON.stringify({ appetizer: 1, main: 2, side: 2, dessert: 2, drink: 1 }),
+        "Maya's place, Blk 123 Tampines St 11, #08-45",
+        "Shoes off at the door! Makan from 7, mahjong tables open at 8.30. Bring a container for leftovers.",
+        JSON.stringify({ appetizer: 2, main: 2, side: 2, dessert: 2, drink: 1 }),
         maya
       ).lastInsertRowid
   );
@@ -129,10 +132,18 @@ function seedIfEmpty(db: Database.Database) {
   );
   const add = (user: number, name: string, category: string, tags: string, notes: string) =>
     dish.run(eventId, user, name, category, tags, notes, DEMO_PHOTOS[name] ?? "");
-  add(maya, "Butternut squash lasagna", "main", "vegetarian", "Feeds 8, comes in its own dish");
-  add(sam, "Maple-roasted carrots", "side", "vegan,gluten-free,nut-free", "Feeds 6");
-  add(priya, "Apple & oat crumble", "dessert", "vegetarian", "Bringing custard too");
-  add(leo, "Mulled apple cider", "drink", "vegan,gluten-free,nut-free,dairy-free", "Big thermos, non-alcoholic");
+  add(maya, "Chicken curry", "main", "gluten-free,nut-free", "Feeds 10. Mild, so the kids can have some");
+  add(jiawei, "Satay", "appetizer", "gluten-free,dairy-free", "40 sticks, feeds 10. Peanut sauce on the side");
+  add(farhan, "Mee goreng", "main", "spicy,dairy-free,nut-free", "Feeds 8. Halal, extra chilli on the side");
+  add(
+    leo,
+    "Sambal kangkong",
+    "side",
+    "vegan,spicy,gluten-free,nut-free",
+    "Feeds 6. Made without belacan, so it's vegan"
+  );
+  add(nurul, "Kueh lapis", "dessert", "vegan,gluten-free,nut-free", "Two trays, feeds 12");
+  add(daniel, "Bandung", "drink", "vegetarian,gluten-free,nut-free", "2 litres, ice cold, with cincau");
 }
 
 export const db: Database.Database = globalThis.__potluckDb ?? (globalThis.__potluckDb = open());

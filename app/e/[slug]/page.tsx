@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { CalendarDays, MapPin, Settings } from "lucide-react";
+import { CalendarDays, CalendarPlus, MapPin, Settings } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import * as api from "@/lib/potluck";
-import { CATEGORIES, MAX_MEMBERS, TAGS, categoryLabel } from "@/lib/menu";
-import { formatWhen, mapsLink } from "@/lib/format";
+import { MAX_MEMBERS, givenName } from "@/lib/menu";
+import { countdown, formatWhen, mapsLink } from "@/lib/format";
 import { joinAction, leaveAction } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
 import BringButton from "@/components/BringButton";
 import LeaveButton from "@/components/LeaveButton";
+import InviteSeats from "@/components/InviteSeats";
 import EventBoard, { type BoardDish } from "@/components/EventBoard";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ created?: string; full?: string }> };
@@ -18,9 +19,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ev = api.getEvent((await params).slug);
   return { title: ev ? `${ev.title} · Potluck!` : "Potluck!" };
 }
-
-const listJoin = (items: string[]) =>
-  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 export default async function EventPage({ params, searchParams }: Props) {
   const { slug } = await params;
@@ -35,36 +33,33 @@ export default async function EventPage({ params, searchParams }: Props) {
   const dishes = member ? api.dishes(ev.id) : [];
   const seatsLeft = MAX_MEMBERS - people.length;
 
-  // A slot counts as covered once someone brings a dish of that course.
-  const courses = CATEGORIES.filter((c) => (ev.slots[c.id] ?? 0) > 0);
-  const target = courses.reduce((n, c) => n + (ev.slots[c.id] ?? 0), 0);
-  const count = (id: string) => dishes.filter((d) => d.category === id).length;
-  const covered = courses.reduce((n, c) => n + Math.min(count(c.id), ev.slots[c.id] ?? 0), 0);
-  const needs = courses
-    .map((c) => ({ c, n: (ev.slots[c.id] ?? 0) - count(c.id) }))
-    .filter((x) => x.n > 0)
-    .map((x) => `${x.n} ${categoryLabel(x.c.id, x.n).toLowerCase()}`);
-  const diet = TAGS.map((t) => ({ ...t, n: dishes.filter((d) => d.tags.includes(t.id)).length })).filter((t) => t.n);
+  const soon = countdown(ev.starts_at);
 
   return (
     <>
       <section className="band">
         <div className="wrap wide ev-hero">
-          <p className="host">{isHost ? "You're hosting" : `${ev.host_name.split(" ")[0]} is hosting`}</p>
+          <p className="host">{isHost ? "You're hosting" : `${givenName(ev.host_name)} is hosting`}</p>
           <h1>{ev.title}</h1>
           <div className="ev-meta">
             <span>
               <CalendarDays size={17} aria-hidden /> {formatWhen(ev.starts_at)}
+              {soon && <em className="soon">{soon}</em>}
             </span>
             {member && ev.location && (
               <a href={mapsLink(ev.location)} target="_blank" rel="noreferrer">
                 <MapPin size={17} aria-hidden /> {ev.location}
               </a>
             )}
+            {member && (
+              <a href={`/e/${ev.slug}/calendar`} download={`${ev.slug}.ics`}>
+                <CalendarPlus size={17} aria-hidden /> Add to calendar
+              </a>
+            )}
           </div>
           {member && ev.note && (
             <p className="ev-note">
-              <b>{isHost ? "Your note:" : `From ${ev.host_name.split(" ")[0]}:`}</b> {ev.note}
+              <b>{isHost ? "Your note:" : `From ${givenName(ev.host_name)}:`}</b> {ev.note}
             </p>
           )}
 
@@ -81,13 +76,14 @@ export default async function EventPage({ params, searchParams }: Props) {
                     {member ? p.name.slice(0, 1).toUpperCase() : ""}
                   </span>
                 ))}
-                {Array.from({ length: seatsLeft }, (_, i) => (
-                  <span key={`e${i}`} className="seat vacant" />
-                ))}
+                {!member && Array.from({ length: seatsLeft }, (_, i) => <span key={`e${i}`} className="seat vacant" />)}
               </span>
-              <span className="count num">
-                {seatsLeft === 0 ? "Table's full" : `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`}
-              </span>
+              {member && seatsLeft > 0 && <InviteSeats path={`/e/${ev.slug}`} count={seatsLeft} />}
+              {!(member && seatsLeft > 0) && (
+                <span className="count num">
+                  {seatsLeft === 0 ? "Table's full" : `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`}
+                </span>
+              )}
             </div>
 
             <div className="ev-actions">
@@ -135,79 +131,55 @@ export default async function EventPage({ params, searchParams }: Props) {
 
       {member ? (
         <>
-          <section className="needed" aria-label="Menu progress">
-            <div className="wrap wide">
-              <div className="capacity">
-                <span className="ticks" aria-hidden>
-                  {Array.from({ length: target }, (_, i) => (
-                    <i key={i} className={i < covered ? "on" : ""} />
-                  ))}
-                </span>
-                <span className="num">
-                  {covered} of {target} dishes claimed
-                </span>
-              </div>
-              <p className={`what${needs.length ? "" : " done"}`}>
-                {needs.length ? `Still needed: ${listJoin(needs)}` : "Every course is covered. Extras welcome."}
-              </p>
-              {diet.length > 0 && (
-                <p className="diet-line">
-                  On the menu so far: {listJoin(diet.map((t) => `${t.n} ${t.label.toLowerCase()}`))}
-                </p>
-              )}
-            </div>
-          </section>
-
-          <div className="wrap wide ev-body">
-            <EventBoard
-              slug={ev.slug}
-              slots={ev.slots}
-              meId={user!.id}
-              dishes={dishes.map<BoardDish>((d) => ({
-                id: d.id,
-                name: d.name,
-                category: d.category,
-                tags: d.tags,
-                notes: d.notes,
-                photo: d.photo,
-                user_id: d.user_id,
-                user_name: d.user_name,
-                canEdit: api.canEditDish(d, ev, user!.id),
-              }))}
-            />
-
-            <aside className="guests" aria-labelledby="guests-h">
-              <h2 id="guests-h">At the table</h2>
-              <ul className="guest-list">
-                {people.map((p) => {
-                  const brings = dishes.filter((d) => d.user_id === p.id).length;
-                  return (
-                    <li key={p.id}>
-                      <span className={`initial${p.id === ev.host_id ? " host" : ""}`} aria-hidden>
-                        {p.name.slice(0, 1).toUpperCase()}
-                      </span>
-                      {p.name}
-                      <span className="role sc num">
-                        {p.id === ev.host_id ? "Host" : brings ? `${brings} dish${brings > 1 ? "es" : ""}` : "—"}
-                      </span>
+          <EventBoard
+            slug={ev.slug}
+            slots={ev.slots}
+            meId={user!.id}
+            dishes={dishes.map<BoardDish>((d) => ({
+              id: d.id,
+              name: d.name,
+              category: d.category,
+              tags: d.tags,
+              notes: d.notes,
+              photo: d.photo,
+              user_id: d.user_id,
+              user_name: d.user_name,
+              canEdit: api.canEditDish(d, ev, user!.id),
+            }))}
+            guests={
+              <aside className="guests" aria-labelledby="guests-h">
+                <h2 id="guests-h">At the table</h2>
+                <ul className="guest-list">
+                  {people.map((p) => {
+                    const brings = dishes.filter((d) => d.user_id === p.id).length;
+                    return (
+                      <li key={p.id}>
+                        <span className={`initial${p.id === ev.host_id ? " host" : ""}`} aria-hidden>
+                          {p.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        {p.name}
+                        <span className="role sc num">
+                          {p.id === ev.host_id ? "Host" : brings ? `${brings} dish${brings > 1 ? "es" : ""}` : "—"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {seatsLeft > 0 && (
+                    <li className="open">
+                      <span className="initial" aria-hidden />
+                      {seatsLeft} empty {seatsLeft === 1 ? "seat" : "seats"}
                     </li>
-                  );
-                })}
-                {seatsLeft > 0 && (
-                  <li className="open">
-                    <span className="initial" aria-hidden />
-                    {seatsLeft} empty {seatsLeft === 1 ? "seat" : "seats"}
-                  </li>
+                  )}
+                </ul>
+                {!isHost && (
+                  <form action={leaveAction}>
+                    <input type="hidden" name="slug" value={ev.slug} />
+                    <LeaveButton title={ev.title} dishCount={dishes.filter((d) => d.user_id === user!.id).length} />
+                  </form>
                 )}
-              </ul>
-              {!isHost && (
-                <form action={leaveAction}>
-                  <input type="hidden" name="slug" value={ev.slug} />
-                  <LeaveButton title={ev.title} dishCount={dishes.filter((d) => d.user_id === user!.id).length} />
-                </form>
-              )}
-            </aside>
-          </div>
+              </aside>
+            }
+          />
         </>
       ) : (
         <div className="wrap wide locked">

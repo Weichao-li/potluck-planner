@@ -288,8 +288,8 @@ main {
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   border: 0;
   background: transparent;
@@ -453,7 +453,7 @@ fieldset {
 .ideas button {
   background: none;
   border: 0;
-  padding: 2px 0;
+  padding: 8px 0;
   cursor: pointer;
   color: var(--ink-2);
   font-weight: 600;
@@ -734,6 +734,15 @@ fieldset {
   align-items: center;
   gap: 7px;
 }
+.ev-meta .soon {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--mustard);
+  color: var(--ink);
+}
 .ev-meta a {
   text-decoration-color: color-mix(in srgb, var(--on-ox) 45%, transparent);
 }
@@ -803,6 +812,39 @@ fieldset {
   border: 1.5px dashed color-mix(in srgb, var(--on-ox) 50%, transparent);
   margin-left: 2px;
 }
+.invite-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-left: -8px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  background: none;
+  color: var(--on-ox);
+  cursor: pointer;
+}
+.invite-seats .seat.vacant {
+  font-family: var(--ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--on-ox-2);
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.invite-seats:hover .seat.vacant {
+  border-style: solid;
+  border-color: var(--on-ox);
+  color: var(--on-ox);
+}
+.invite-tip {
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--on-ox) 45%, transparent);
+  text-underline-offset: 0.25em;
+}
 .seats .count {
   font-size: 14px;
   font-weight: 600;
@@ -850,22 +892,114 @@ fieldset {
   height: 12px;
 }
 .needed .what {
-  color: var(--ox);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
   font-weight: 600;
 }
 .needed .what.done {
   color: var(--sage);
 }
-@media (min-width: 768px) {
-  .needed .what {
-    text-align: right;
+.need-chip,
+.diet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--ox) 45%, transparent);
+  background: transparent;
+  color: var(--ox);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.need-chip:hover {
+  background: var(--ox-tint);
+  border-color: var(--ox);
+}
+.diet-chip {
+  border-color: color-mix(in srgb, var(--sage) 40%, transparent);
+  color: var(--sage);
+  font-weight: 600;
+}
+.diet-chip:hover {
+  border-color: var(--sage);
+}
+.diet-chip[aria-pressed="true"] {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: var(--stock);
+}
+.diet-chip .tick {
+  display: none;
+}
+.diet-chip[aria-pressed="true"] .tick {
+  display: inline;
+}
+@media (pointer: coarse) {
+  .need-chip,
+  .diet-chip {
+    min-height: 44px;
   }
 }
 .diet-line {
-  font-size: 14px;
-  color: var(--sage);
-  font-weight: 600;
-  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.diet-line .sc {
+  color: var(--ink-3);
+  margin-right: 4px;
+  flex: none;
+}
+.diet-chip,
+.need-chip {
+  flex: none;
+}
+@media (max-width: 767px) {
+  /* one swipeable row of dietary counts instead of a wall of chips */
+  .diet-line {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-right: calc(-1 * var(--gutter));
+    padding-right: 28px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  }
+  .diet-line::-webkit-scrollbar {
+    display: none;
+  }
+}
+.capacity .feeds {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.needed .mine {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.needed .mine b {
+  color: var(--ink);
+}
+.needed .mine .link-btn {
+  color: var(--ox);
+  padding-block: 10px;
+  margin-block: -10px;
+}
+@media (min-width: 768px) {
+  .needed .what,
+  .needed .diet-line {
+    justify-content: flex-end;
+  }
 }
 
 /* filters */
@@ -886,6 +1020,8 @@ fieldset {
   gap: 22px;
   overflow-x: auto;
   scrollbar-width: none;
+  padding-right: 28px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
 }
 .tabs::-webkit-scrollbar {
   display: none;
@@ -911,27 +1047,18 @@ fieldset {
   color: var(--ink);
   border-bottom-color: var(--ox);
 }
-.diet-filter {
+.filtering {
   display: flex;
   align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 2px 0 12px;
-  scrollbar-width: none;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 12px;
+  font-size: 14px;
+  color: var(--sage);
 }
-.diet-filter::-webkit-scrollbar {
-  display: none;
-}
-.diet-filter .sc {
-  color: var(--ink-3);
-  flex: none;
-  margin-right: 4px;
-}
-.diet-filter .toggle {
-  flex: none;
-  min-height: 32px;
-  padding: 0 11px;
-  font-size: 13px;
+.filtering .link-btn {
+  padding-block: 10px;
+  margin-block: -10px;
 }
 
 /* the menu */
@@ -973,24 +1100,45 @@ fieldset {
 
 .dish {
   display: grid;
-  grid-template-columns: minmax(0, auto) 1fr auto;
-  column-gap: 10px;
-  align-items: baseline;
-  padding: 16px 0 15px;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 4px;
+  align-items: start;
+  padding: 14px 0;
   border-bottom: 1px solid var(--rule-faint);
   position: relative;
 }
+/* your own lines carry a pencil in a fixed column at the end */
+.dish.editable {
+  grid-template-columns: 64px minmax(0, 1fr) 40px;
+}
+.dish > .tile {
+  grid-row: 1 / span 2;
+}
+/* name . . . . . bringer, aligned on the name's last line even when it wraps */
+.dish .line {
+  grid-column: 2;
+  display: flex;
+  align-items: last baseline;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 4px;
+}
 .dish .name {
+  flex: 0 1 auto;
   font-family: var(--display);
   font-size: 21px;
   line-height: 1.2;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.dish .line .leader {
+  flex: 1 1 24px;
+  align-self: flex-end;
+  margin-bottom: 6px;
+}
 .leader {
-  align-self: end;
   height: 1px;
-  margin-bottom: 7px;
   min-width: 24px;
   background-image: radial-gradient(circle, var(--leader) 1.1px, transparent 1.4px);
   background-size: 7px 3px;
@@ -1000,25 +1148,83 @@ fieldset {
   transform-origin: left center;
 }
 .dish .by {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: none;
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
 }
 .dish .by .you {
-  color: var(--ox);
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 99px;
+  background: var(--mustard);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
 }
 .dish .details {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  margin-top: 6px;
   font-size: 14px;
   color: var(--ink-3);
+}
+.dish .edit {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  width: 40px;
+  height: 40px;
+}
+
+/* every line gets a tile: the dish photo, or its course drawn as an icon */
+.tile {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--stock-2);
+  color: var(--leader);
+}
+.tile.photo {
+  cursor: zoom-in;
+  background: var(--stock-3);
+}
+.tile.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: scale 0.4s var(--ease-out);
+}
+.tile.photo:hover img {
+  scale: 1.06;
+}
+.open-tile {
+  background: transparent;
+  border: 1.5px dashed color-mix(in srgb, var(--ox) 40%, transparent);
+  color: var(--ox);
+}
+@media (min-width: 768px) {
+  .tile {
+    width: 72px;
+    height: 72px;
+  }
+  .dish {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .dish.editable {
+    grid-template-columns: 72px minmax(0, 1fr) 40px;
+  }
+  .open-line {
+    grid-template-columns: 72px auto 1fr auto;
+  }
 }
 .diet {
   color: var(--sage);
@@ -1030,21 +1236,13 @@ fieldset {
 .diet.spicy {
   color: var(--ox);
 }
-.dish .tools {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-.dish .tools form {
-  display: contents;
-}
-
 .dish.fresh .name {
   animation: ink-in 0.9s var(--ease-out) both;
 }
 .dish.fresh .leader {
   animation: lead-in 0.9s 0.15s var(--ease-out) both;
 }
+.dish.fresh .tile,
 .dish.fresh .by {
   animation: fade-up 0.6s 0.55s var(--ease-out) both;
 }
@@ -1055,11 +1253,11 @@ fieldset {
 
 .open-line {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  column-gap: 10px;
-  align-items: baseline;
+  grid-template-columns: 64px auto 1fr auto;
+  column-gap: 14px;
+  align-items: center;
   width: 100%;
-  padding: 16px 0 15px;
+  padding: 14px 0;
   border: 0;
   border-bottom: 1px solid var(--rule-faint);
   background: transparent;
@@ -1074,9 +1272,12 @@ fieldset {
   line-height: 1.2;
 }
 .open-line .leader {
+  translate: 0 6px;
   background-image: radial-gradient(circle, color-mix(in srgb, var(--ox) 45%, transparent) 1.1px, transparent 1.4px);
 }
 .open-line .claim {
+  min-height: 44px;
+  padding-right: 4px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1101,7 +1302,8 @@ fieldset {
   }
 }
 .extra {
-  margin-top: 12px;
+  min-height: 44px;
+  margin-top: 6px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1292,11 +1494,66 @@ dialog.sheet-dialog[open]::backdrop {
   display: grid;
   gap: 22px;
 }
+.sheet-body {
+  padding-bottom: 8px;
+}
 .sheet-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
-  padding-top: 4px;
+  padding: 14px 22px calc(16px + env(safe-area-inset-bottom));
+  background: var(--stock);
+  border-top: 1px solid var(--rule-faint);
+}
+.sheet-actions .danger-line {
+  margin-right: auto;
+  color: var(--ox);
+}
+
+/* tap a dish photo to see it large */
+dialog.photo-dialog {
+  width: min(720px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--stock);
+  cursor: zoom-out;
+  box-shadow: 0 30px 80px -10px rgba(20, 10, 5, 0.6);
+}
+dialog.photo-dialog::backdrop {
+  background: rgb(20 10 6 / 0.72);
+}
+dialog.photo-dialog img {
+  display: block;
+  width: 100%;
+  max-height: 72dvh;
+  object-fit: cover;
+}
+dialog.photo-dialog p {
+  padding: 14px 18px 16px;
+  font-size: 15px;
+  color: var(--on-ox-2);
+}
+dialog.photo-dialog p b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 20px;
+  color: var(--stock);
+}
+dialog.photo-dialog .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(20 10 6 / 0.55);
+  color: var(--stock);
 }
 
 /* ---------- printed slip toast ---------- */
@@ -1427,30 +1684,42 @@ dialog.sheet-dialog[open]::backdrop {
   background: var(--ox-tint);
 }
 
-/* the sample menu card on the landing page reuses the menu lines */
-.menu-card .dish,
-.menu-card .open-line {
+/* the sample menu card on the landing page: the menu line, without tiles */
+.mc-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: last baseline;
+  column-gap: 10px;
   padding: 9px 0 8px;
+  border-bottom: 1px solid var(--rule-faint);
 }
-.menu-card .dish .name,
-.menu-card .open-line .name {
+.mc-line .name {
+  font-family: var(--display);
   font-size: 18px;
+  line-height: 1.2;
 }
-.menu-card .dish .by,
-.menu-card .open-line .claim {
+.mc-line .leader {
+  flex: 1 1 24px;
+  align-self: flex-end;
+  margin-bottom: 6px;
+}
+.mc-line .by {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 14px;
+  font-weight: 600;
 }
-.menu-card .open-line:hover {
-  background: transparent;
-  margin-inline: 0;
-  padding-inline: 0;
+.mc-line.open {
+  color: var(--ox);
 }
-.menu-card .dish:hover {
-  background: transparent;
-  margin-inline: 0;
-  padding-inline: 0;
+.mc-line.open .leader {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ox) 45%, transparent) 1.1px, transparent 1.4px);
 }
-.menu-card .dish .details {
+.mc-line .details {
+  flex-basis: 100%;
+  display: flex;
+  gap: 12px;
   margin-top: 2px;
 }
 
@@ -1476,35 +1745,12 @@ dialog.sheet-dialog[open]::backdrop {
 
 /* dish photos */
 .thumb {
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
   border-radius: 8px;
   object-fit: cover;
   background: var(--stock-3);
   display: block;
-}
-.dish.has-photo {
-  grid-template-columns: 64px minmax(0, auto) 1fr auto;
-  column-gap: 14px;
-}
-.dish.has-photo .thumb {
-  grid-row: span 2;
-  align-self: start;
-}
-.dish.has-photo .details {
-  grid-column: 2 / -1;
-}
-@media (min-width: 768px) {
-  .thumb {
-    width: 76px;
-    height: 76px;
-  }
-  .dish.has-photo {
-    grid-template-columns: 76px minmax(0, auto) 1fr auto;
-  }
-}
-.dish.fresh .thumb {
-  animation: fade-up 0.6s var(--ease-out) both;
 }
 .photo-field {
   display: flex;
@@ -1523,6 +1769,25 @@ dialog.sheet-dialog[open]::backdrop {
 
 /* phones: keep the menu's first course within reach of the first screen */
 @media (max-width: 600px) {
+  .tile {
+    width: 56px;
+    height: 56px;
+  }
+  .dish {
+    grid-template-columns: 56px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .dish.editable {
+    grid-template-columns: 56px minmax(0, 1fr) 40px;
+  }
+  .open-line {
+    grid-template-columns: 56px auto 1fr auto;
+    column-gap: 12px;
+  }
+  .dish .name,
+  .open-line .name {
+    font-size: 19px;
+  }
   .ev-hero {
     padding-block: 14px 20px;
   }
@@ -1558,5 +1823,13 @@ dialog.sheet-dialog[open]::backdrop {
   }
   .course {
     padding-top: 28px;
+  }
+}
+@media (max-width: 479px) {
+  .sheet-actions .wide-label {
+    display: none;
+  }
+  .sheet-actions .danger-line {
+    padding-inline: 13px;
   }
 }

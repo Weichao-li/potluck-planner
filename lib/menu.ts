@@ -1,7 +1,7 @@
 /** Shared (client + server) menu vocabulary. */
 
 export const CATEGORIES = [
-  { id: "appetizer", label: "Appetizer", plural: "Appetizers" },
+  { id: "appetizer", label: "Appetiser", plural: "Appetisers" },
   { id: "main", label: "Main", plural: "Mains" },
   { id: "side", label: "Side", plural: "Sides" },
   { id: "dessert", label: "Dessert", plural: "Desserts" },
@@ -30,17 +30,23 @@ export const TAG_IDS = TAGS.map((t) => t.id) as Tag[];
 export const tagLabel = (id: string) => TAGS.find((t) => t.id === id)?.label ?? id;
 
 export const INSPIRATION: Record<Category, string[]> = {
-  appetizer: ["Bruschetta", "Spinach dip", "Spring rolls", "Cheese board"],
-  main: ["Chicken curry", "Veggie lasagna", "Pulled pork sliders", "Mac & cheese"],
-  side: ["Garden salad", "Garlic bread", "Roast potatoes", "Coleslaw"],
-  dessert: ["Brownies", "Fruit platter", "Banana bread", "Cheesecake"],
-  drink: ["Iced lemon tea", "Sparkling water", "Sangria", "Kombucha"],
-  supplies: ["Paper plates", "Ice", "Napkins & cutlery", "Bin bags"],
+  appetizer: ["Popiah", "Satay", "Curry puffs", "Spring rolls"],
+  main: ["Chicken curry", "Mee goreng", "Nasi lemak", "Fried bee hoon"],
+  side: ["Sambal kangkong", "Achar", "Otah", "Chicken wings"],
+  dessert: ["Ondeh-ondeh", "Kueh lapis", "Chendol", "Fruit platter"],
+  drink: ["Bandung", "Teh tarik", "Barley water", "Iced lemon tea"],
+  supplies: ["Paper plates", "Ice", "Napkins & cutlery", "Takeaway boxes"],
 };
 
 export type Slots = Partial<Record<Category, number>>;
 
 export const MAX_MEMBERS = 10;
 
-/** "an appetizer", "a main" */
+/** "an appetiser", "a main" */
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+
+/** What friends call you: "Maya" from "Maya Tan", "Jia Wei" from "Jia Wei Ong". */
+export const givenName = (full: string) => {
+  const parts = full.trim().split(/\s+/);
+  return parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0];
+};
