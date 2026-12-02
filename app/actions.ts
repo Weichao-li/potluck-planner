@@ -51,8 +51,8 @@ function afterAuth(userId: number, joinSlug: string): never {
   if (joinSlug) {
     const ev = api.getEvent(joinSlug);
     if (ev) {
-      api.joinEvent(ev.id, userId);
-      redirect(`/e/${ev.slug}`);
+      // Same as joinAction: explain why you weren't seated if the table filled up.
+      redirect(api.joinEvent(ev.id, userId) ? `/e/${ev.slug}` : `/e/${ev.slug}?full=1`);
     }
   }
   redirect("/");
