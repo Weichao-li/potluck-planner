@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { login, signup } from "@/app/actions";
+import { LIMITS } from "@/lib/limits";
 import { useFormAction } from "./useFormAction";
 
 export default function AuthForm({ mode, join }: { mode: "login" | "signup"; join?: string }) {
@@ -14,7 +15,14 @@ export default function AuthForm({ mode, join }: { mode: "login" | "signup"; joi
       {mode === "signup" && (
         <label className="field">
           <span className="label">Your name</span>
-          <input className="input" name="name" autoComplete="name" placeholder="Alex Lim" required maxLength={60} />
+          <input
+            className="input"
+            name="name"
+            autoComplete="name"
+            placeholder="Alex Lim"
+            required
+            maxLength={LIMITS.name}
+          />
           <span className="hint">Shown next to the dishes you bring.</span>
         </label>
       )}
@@ -28,7 +36,7 @@ export default function AuthForm({ mode, join }: { mode: "login" | "signup"; joi
           spellCheck={false}
           required
           minLength={3}
-          maxLength={30}
+          maxLength={LIMITS.username}
         />
       </label>
       <label className="field">
@@ -39,9 +47,9 @@ export default function AuthForm({ mode, join }: { mode: "login" | "signup"; joi
           name="password"
           autoComplete={mode === "login" ? "current-password" : "new-password"}
           required
-          minLength={mode === "signup" ? 8 : 1}
+          minLength={mode === "signup" ? LIMITS.passwordMin : 1}
         />
-        {mode === "signup" && <span className="hint">At least 8 characters.</span>}
+        {mode === "signup" && <span className="hint">At least {LIMITS.passwordMin} characters.</span>}
       </label>
       {state.error && (
         <p className="error" role="alert">

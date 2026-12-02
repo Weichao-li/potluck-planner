@@ -47,8 +47,8 @@ export default async function Home() {
                     <span>
                       <h3>{e.title}</h3>
                       <p className="sub num">
-                        {d.toLocaleDateString("en-GB", { weekday: "long" })}, {formatTime(e.starts_at)} · {e.dishCount}{" "}
-                        of {target} dishes · {e.memberCount}/{MAX_MEMBERS} at the table
+                        {d.toLocaleDateString("en-GB", { weekday: "long" })}, {formatTime(e.starts_at)} · {e.covered} of{" "}
+                        {target} dishes · {e.memberCount}/{MAX_MEMBERS} at the table
                         {e.host_id === user.id ? " · you're hosting" : ""}
                       </p>
                     </span>
