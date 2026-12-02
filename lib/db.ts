@@ -17,7 +17,9 @@ declare global {
 function open(): Database.Database {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
+  // Switching a fresh file to WAL doesn't wait on the busy timeout: when several build
+  // workers open it at once, the losers get SQLITE_BUSY straight away. Retry briefly.
+  retryBusy(() => db.pragma("journal_mode = WAL"));
   db.pragma("foreign_keys = ON");
   // `next build` opens the database from several workers at once. BEGIN IMMEDIATE
   // takes the write lock up front, so only the first one seeds; the others wait,
@@ -27,6 +29,17 @@ function open(): Database.Database {
     seedIfEmpty(db);
   }).immediate();
   return db;
+}
+
+function retryBusy<T>(fn: () => T, attempts = 50): T {
+  for (let i = 1; ; i++) {
+    try {
+      return fn();
+    } catch (err) {
+      if ((err as { code?: string }).code !== "SQLITE_BUSY" || i >= attempts) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); // sleep 100 ms
+    }
+  }
 }
 
 function migrate(db: Database.Database) {
