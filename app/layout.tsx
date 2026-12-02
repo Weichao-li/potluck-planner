@@ -31,9 +31,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Link href="/account" className="name" title="Your account">
                   {user.name}
                 </Link>
-                <span className="seal" aria-hidden>
+                <Link
+                  href="/account"
+                  className="seal"
+                  aria-label="Your account"
+                  title="Your account"
+                  style={{ textDecoration: "none" }}
+                >
                   {user.name.slice(0, 1).toUpperCase()}
-                </span>
+                </Link>
                 <form action={logout}>
                   <button className="icon-btn" title="Log out" aria-label="Log out">
                     <LogOut size={18} />

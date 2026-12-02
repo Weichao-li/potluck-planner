@@ -17,6 +17,8 @@ export const LOGIN_MAX_PER_USER = 5;
 export const LOGIN_MAX_PER_IP = 30;
 export const SIGNUP_WINDOW_MS = 60 * MIN;
 export const SIGNUP_MAX_PER_IP = 10;
+/** Used only when a request has no proxy IP: a flood guard that a class demo never reaches. */
+export const SIGNUP_MAX_GLOBAL = 50;
 
 function sweep(now: number) {
   if (windows.size < MAX_KEYS) return;
@@ -57,7 +59,14 @@ export function minutesLeft(key: string, now = Date.now()): number {
   return Math.max(1, Math.ceil(((w?.resetAt ?? now) - now) / MIN));
 }
 
-/** Client IP from the proxy header, if any. Only trust this behind a proxy that sets it. */
-export function clientIp(forwardedFor: string | null): string {
-  return forwardedFor?.split(",")[0]?.trim() || "unknown";
+/**
+ * Client IP from x-forwarded-for, or null when the header is absent (local dev, `npm start`).
+ * Callers skip the per-IP limits on null, so visitors without a proxy don't share one bucket.
+ *
+ * The IP limits only mean something behind a trusted proxy that overwrites the header.
+ * Without one, a client can send any x-forwarded-for value. The per-username login limit
+ * is the real login protection.
+ */
+export function clientIp(forwardedFor: string | null): string | null {
+  return forwardedFor?.split(",")[0]?.trim() || null;
 }

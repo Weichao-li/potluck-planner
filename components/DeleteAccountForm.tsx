@@ -11,7 +11,7 @@ export default function DeleteAccountForm() {
   return (
     <form onSubmit={onSubmit} className="form">
       <label className="field">
-        <span className="label">Type your password (or username) to confirm</span>
+        <span className="label">Type your password to confirm</span>
         <input
           className="input"
           type="password"
