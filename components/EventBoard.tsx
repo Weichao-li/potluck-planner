@@ -18,9 +18,11 @@ import {
 import { removeDish, saveDish } from "@/app/actions";
 import {
   CATEGORIES,
+  CATEGORY_IDS,
   INSPIRATION,
   TAGS,
   categoryLabel,
+  coveredCount,
   tagLabel,
   givenName,
   withArticle,
@@ -91,7 +93,7 @@ export default function EventBoard({
   // menu progress: a slot counts as covered once someone brings a dish of that course
   const slotted = CATEGORIES.filter((c) => (slots[c.id] ?? 0) > 0);
   const target = slotted.reduce((n, c) => n + (slots[c.id] ?? 0), 0);
-  const covered = slotted.reduce((n, c) => n + Math.min(countIn(c.id), slots[c.id] ?? 0), 0);
+  const covered = coveredCount(slots, Object.fromEntries(CATEGORY_IDS.map((id) => [id, countIn(id)])));
   const needs = slotted.map((c) => ({ id: c.id, n: (slots[c.id] ?? 0) - countIn(c.id) })).filter((x) => x.n > 0);
   const dietCounts = TAGS.map((t) => ({ ...t, n: dishes.filter((d) => d.tags.includes(t.id)).length })).filter(
     (t) => t.n > 0

@@ -106,16 +106,26 @@ export async function createEventAction(_: FormState, fd: FormData): Promise<For
   redirect(`/e/${slug}?created=1`);
 }
 
-/** The event named by the form, if the signed-in user hosts it. Redirects for a missing event. */
-async function requireHost(slug: string) {
+/**
+ * The signed-in user's view of an event: `isHost` says whether they may change it.
+ * Redirects to / for a missing event, and to /login when signed out. Never refuses by itself.
+ */
+async function findEventForUser(slug: string) {
   const user = await requireUser();
   const ev = api.getEvent(slug);
   if (!ev) redirect("/");
   return { user, ev, isHost: ev.host_id === user.id };
 }
 
+/** Fails closed: for anyone but the host it redirects to the event page and never returns. */
+async function requireHost(slug: string) {
+  const { user, ev, isHost } = await findEventForUser(slug);
+  if (!isHost) redirect(`/e/${ev.slug}`);
+  return { user, ev };
+}
+
 export async function updateEventAction(_: FormState, fd: FormData): Promise<FormState> {
-  const { ev, isHost } = await requireHost(str(fd, "slug"));
+  const { ev, isHost } = await findEventForUser(str(fd, "slug"));
   if (!isHost) return { error: "Only the host can edit this potluck." };
   const parsed = readEventForm(fd);
   if ("error" in parsed) return { error: parsed.error };
@@ -125,8 +135,7 @@ export async function updateEventAction(_: FormState, fd: FormData): Promise<For
 }
 
 export async function deleteEventAction(fd: FormData) {
-  const { ev, isHost } = await requireHost(str(fd, "slug"));
-  if (!isHost) redirect(`/e/${ev.slug}`);
+  const { ev } = await requireHost(str(fd, "slug"));
   api.deleteEvent(ev.id);
   redirect("/");
 }
