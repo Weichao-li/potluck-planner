@@ -6,10 +6,11 @@ import { currentUser } from "@/lib/auth";
 import * as api from "@/lib/potluck";
 import { MAX_MEMBERS, givenName } from "@/lib/menu";
 import { countdown, formatWhen, mapsLink } from "@/lib/format";
-import { joinAction, leaveAction } from "@/app/actions";
+import { joinAction, leaveAction, removeMemberAction } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
 import BringButton from "@/components/BringButton";
 import LeaveButton from "@/components/LeaveButton";
+import RemoveMemberButton from "@/components/RemoveMemberButton";
 import InviteSeats from "@/components/InviteSeats";
 import EventBoard, { type BoardDish } from "@/components/EventBoard";
 
@@ -161,6 +162,13 @@ export default async function EventPage({ params, searchParams }: Props) {
                         <span className="role sc num">
                           {p.id === ev.host_id ? "Host" : brings ? `${brings} dish${brings > 1 ? "es" : ""}` : "—"}
                         </span>
+                        {isHost && p.id !== ev.host_id && (
+                          <form action={removeMemberAction}>
+                            <input type="hidden" name="slug" value={ev.slug} />
+                            <input type="hidden" name="user_id" value={p.id} />
+                            <RemoveMemberButton name={p.name} title={ev.title} />
+                          </form>
+                        )}
                       </li>
                     );
                   })}

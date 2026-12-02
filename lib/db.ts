@@ -76,6 +76,13 @@ function migrate(db: Database.Database) {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS dishes_event ON dishes(event_id);
+
+    -- Guests a host removed. They can't rejoin through the invite link.
+    CREATE TABLE IF NOT EXISTS removed_members (
+      event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (event_id, user_id)
+    );
   `);
   const cols = db.prepare("PRAGMA table_info(dishes)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "photo")) db.exec("ALTER TABLE dishes ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
