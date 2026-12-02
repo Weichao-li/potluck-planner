@@ -19,8 +19,13 @@ function open(): Database.Database {
   const db = new Database(DB_PATH);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
-  migrate(db);
-  seedIfEmpty(db);
+  // `next build` opens the database from several workers at once. BEGIN IMMEDIATE
+  // takes the write lock up front, so only the first one seeds; the others wait,
+  // then see the users and skip seeding.
+  db.transaction(() => {
+    migrate(db);
+    seedIfEmpty(db);
+  }).immediate();
   return db;
 }
 

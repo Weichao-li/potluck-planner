@@ -25,9 +25,11 @@ export async function currentUser(): Promise<User | null> {
 
 export async function startSession(userId: number) {
   const token = crypto.randomBytes(32).toString("base64url");
-  db.prepare(
-    `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`
-  ).run(sha256(token), userId, `+${SESSION_DAYS} days`);
+  db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`).run(
+    sha256(token),
+    userId,
+    `+${SESSION_DAYS} days`
+  );
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -54,9 +56,8 @@ export function createUser(username: string, name: string, password: string): Us
 }
 
 export function verifyUser(username: string, password: string): User | null {
-  const row = db
-    .prepare("SELECT id, username, name, password_hash FROM users WHERE username = ?")
-    .get(username) as (User & { password_hash: string }) | undefined;
+  const row = db.prepare("SELECT id, username, name, password_hash FROM users WHERE username = ?").get(username) as
+    (User & { password_hash: string }) | undefined;
   if (!row || !bcrypt.compareSync(password, row.password_hash)) return null;
   return { id: row.id, username: row.username, name: row.name };
 }

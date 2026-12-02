@@ -1,0 +1,12 @@
+# Generated / local
+.next/
+out/
+build/
+data/
+node_modules/
+package-lock.json
+next-env.d.ts
+
+# Prose and design-tool files are hand-formatted
+*.md
+.impeccable/

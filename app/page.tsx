@@ -47,8 +47,8 @@ export default async function Home() {
                     <span>
                       <h3>{e.title}</h3>
                       <p className="sub num">
-                        {d.toLocaleDateString("en-GB", { weekday: "long" })}, {formatTime(e.starts_at)} ·{" "}
-                        {e.dishCount} of {target} dishes · {e.memberCount}/{MAX_MEMBERS} at the table
+                        {d.toLocaleDateString("en-GB", { weekday: "long" })}, {formatTime(e.starts_at)} · {e.dishCount}{" "}
+                        of {target} dishes · {e.memberCount}/{MAX_MEMBERS} at the table
                         {e.host_id === user.id ? " · you're hosting" : ""}
                       </p>
                     </span>
@@ -72,8 +72,8 @@ function Landing() {
           <div>
             <h1>Everyone brings something.</h1>
             <p className="lede">
-              Set the menu, share one link, and let your friends claim the courses. Nobody turns up with the third potato
-              salad, and the vegans know exactly what they can eat.
+              Set the menu, share one link, and let your friends claim the courses. Nobody turns up with the third
+              potato salad, and the vegans know exactly what they can eat.
             </p>
             <div className="actions">
               <Link href="/signup" className="btn">

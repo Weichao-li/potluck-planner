@@ -190,14 +190,12 @@ export function findDuplicate(eventId: number, name: string, exceptId?: number) 
 
 export type DishInput = { name: string; category: Category; tags: string[]; notes: string; photo: string };
 
-export function addDish(
-  eventId: number,
-  userId: number,
-  d: DishInput
-) {
+export function addDish(eventId: number, userId: number, d: DishInput) {
   return Number(
     db
-      .prepare(`INSERT INTO dishes (event_id, user_id, name, category, tags, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .prepare(
+        `INSERT INTO dishes (event_id, user_id, name, category, tags, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
       .run(eventId, userId, d.name, d.category, d.tags.join(","), d.notes, d.photo).lastInsertRowid
   );
 }
