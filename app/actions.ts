@@ -1,0 +1,180 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { createUser, currentUser, endSession, startSession, usernameTaken, verifyUser } from "@/lib/auth";
+import * as api from "@/lib/potluck";
+import { isPhotoUrl } from "@/lib/photos";
+import { CATEGORY_IDS, TAG_IDS, categoryLabel, withArticle, type Category } from "@/lib/menu";
+
+export type FormState = { error?: string; ok?: boolean; message?: string; nonce?: number; id?: number };
+
+const str = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
+
+async function requireUser() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  return user;
+}
+
+// ---- auth -----------------------------------------------------------------
+
+export async function signup(_: FormState, fd: FormData): Promise<FormState> {
+  const name = str(fd, "name", 60);
+  const username = str(fd, "username", 30).toLowerCase();
+  const password = String(fd.get("password") ?? "");
+  const join = str(fd, "join", 80);
+
+  if (!name) return { error: "Tell us your name so friends know who's bringing what." };
+  if (!/^[a-z0-9_.-]{3,30}$/.test(username))
+    return { error: "Username: 3–30 letters, numbers, dots, dashes or underscores." };
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (usernameTaken(username)) return { error: "That username is taken. Try another, or log in." };
+
+  const user = createUser(username, name, password);
+  await startSession(user.id);
+  return afterAuth(user.id, join);
+}
+
+export async function login(_: FormState, fd: FormData): Promise<FormState> {
+  const username = str(fd, "username", 30).toLowerCase();
+  const password = String(fd.get("password") ?? "");
+  const join = str(fd, "join", 80);
+  const user = verifyUser(username, password);
+  if (!user) return { error: "Username or password doesn't match." };
+  await startSession(user.id);
+  return afterAuth(user.id, join);
+}
+
+/** After signing in from an invite link, join that potluck straight away. */
+function afterAuth(userId: number, joinSlug: string): never {
+  if (joinSlug) {
+    const ev = api.getEvent(joinSlug);
+    if (ev) {
+      api.joinEvent(ev.id, userId);
+      redirect(`/e/${ev.slug}`);
+    }
+  }
+  redirect("/");
+}
+
+export async function logout() {
+  await endSession();
+  redirect("/");
+}
+
+// ---- events ---------------------------------------------------------------
+
+function readEventForm(fd: FormData) {
+  const data = {
+    title: str(fd, "title", 80),
+    starts_at: str(fd, "starts_at", 20),
+    location: str(fd, "location", 120),
+    note: str(fd, "note", 500),
+    slots: api.cleanSlots(Object.fromEntries(CATEGORY_IDS.map((c) => [c, fd.get(`slot_${c}`)]))),
+  };
+  if (!data.title) return { error: "Give your potluck a name." } as const;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.starts_at)) return { error: "Pick a date and time." } as const;
+  if (Object.keys(data.slots).length === 0) return { error: "Add at least one dish slot." } as const;
+  return { data } as const;
+}
+
+export async function createEventAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = readEventForm(fd);
+  if ("error" in parsed) return { error: parsed.error };
+  const slug = api.createEvent(user.id, parsed.data);
+  redirect(`/e/${slug}?created=1`);
+}
+
+async function requireHost(slug: string) {
+  const user = await requireUser();
+  const ev = api.getEvent(slug);
+  if (!ev) redirect("/");
+  if (ev.host_id !== user.id) throw new Error("Only the host can do that.");
+  return { user, ev };
+}
+
+export async function updateEventAction(_: FormState, fd: FormData): Promise<FormState> {
+  const { ev } = await requireHost(str(fd, "slug"));
+  const parsed = readEventForm(fd);
+  if ("error" in parsed) return { error: parsed.error };
+  api.updateEvent(ev.id, parsed.data);
+  revalidatePath(`/e/${ev.slug}`);
+  redirect(`/e/${ev.slug}`);
+}
+
+export async function deleteEventAction(fd: FormData) {
+  const { ev } = await requireHost(str(fd, "slug"));
+  api.deleteEvent(ev.id);
+  redirect("/");
+}
+
+export async function joinAction(fd: FormData) {
+  const user = await requireUser();
+  const ev = api.getEvent(str(fd, "slug"));
+  if (!ev) redirect("/");
+  if (!api.joinEvent(ev.id, user.id)) redirect(`/e/${ev.slug}?full=1`);
+  revalidatePath(`/e/${ev.slug}`);
+  redirect(`/e/${ev.slug}`);
+}
+
+export async function leaveAction(fd: FormData) {
+  const user = await requireUser();
+  const ev = api.getEvent(str(fd, "slug"));
+  if (!ev || ev.host_id === user.id) redirect("/");
+  api.leaveEvent(ev.id, user.id);
+  redirect("/");
+}
+
+// ---- dishes ---------------------------------------------------------------
+
+export async function saveDish(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ev = api.getEvent(str(fd, "slug"));
+  if (!ev) return { error: "This potluck no longer exists." };
+  if (!api.isMember(ev.id, user.id)) return { error: "Join this potluck first." };
+
+  const id = Number(fd.get("id")) || 0;
+  const name = str(fd, "name", 80);
+  const category = str(fd, "category") as Category;
+  const tags = fd.getAll("tags").map(String).filter((t) => (TAG_IDS as string[]).includes(t));
+  const notes = str(fd, "notes", 200);
+  const photo = str(fd, "photo", 500);
+
+  if (!name) return { error: "What are you bringing?" };
+  if (!CATEGORY_IDS.includes(category)) return { error: "Pick a course." };
+  if (photo && !isPhotoUrl(photo)) return { error: "The photo link should start with https://" };
+  const dup = api.findDuplicate(ev.id, name, id || undefined);
+  if (dup) return { error: `${dup.user_name} is already bringing “${dup.name}”. Maybe something else?` };
+
+  const payload = { name, category, tags, notes, photo };
+  if (id) {
+    const dish = api.getDish(id);
+    if (!dish || dish.event_id !== ev.id) return { error: "That dish was removed." };
+    if (!api.canEditDish(dish, ev, user.id)) return { error: "Only the person who brought it (or the host) can edit it." };
+    api.updateDish(id, payload);
+    revalidatePath(`/e/${ev.slug}`);
+    return { ok: true, message: `Updated “${name}”.`, nonce: Date.now(), id };
+  }
+
+  const newId = api.addDish(ev.id, user.id, payload);
+  revalidatePath(`/e/${ev.slug}`);
+  return {
+    ok: true,
+    message: `${name} is on the menu. Thanks for bringing ${withArticle(categoryLabel(category).toLowerCase())}!`,
+    nonce: Date.now(),
+    id: newId,
+  };
+}
+
+export async function removeDish(fd: FormData) {
+  const user = await requireUser();
+  const dish = api.getDish(Number(fd.get("id")));
+  if (!dish) return;
+  const ev = api.getEvent(str(fd, "slug"));
+  if (!ev || ev.id !== dish.event_id) return;
+  if (!api.canEditDish(dish, ev, user.id)) throw new Error("Not allowed");
+  api.deleteDish(dish.id);
+  revalidatePath(`/e/${ev.slug}`);
+}
