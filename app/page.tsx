@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import { eventsForUser } from "@/lib/potluck";
-import { MAX_MEMBERS, givenName } from "@/lib/menu";
+import { MAX_MEMBERS, givenName, totalSlots } from "@/lib/menu";
 import { formatTime } from "@/lib/format";
 
 export default async function Home() {
@@ -36,7 +36,7 @@ export default async function Home() {
           ) : (
             <div className="events">
               {events.map((e) => {
-                const target = Object.values(e.slots).reduce((a, b) => a + (b ?? 0), 0);
+                const target = totalSlots(e.slots);
                 const d = new Date(e.starts_at);
                 return (
                   <Link key={e.id} href={`/e/${e.slug}`} className="event-row">

@@ -1,16 +1,16 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import PendingButton from "./PendingButton";
 
 export default function DeleteEventButton({ title }: { title: string }) {
   return (
-    <button
+    <PendingButton
       className="btn line danger"
-      onClick={(e) => {
-        if (!confirm(`Delete “${title}” for everyone? This can't be undone.`)) e.preventDefault();
-      }}
+      confirmText={`Delete “${title}” for everyone? This can't be undone.`}
+      pendingLabel="Deleting…"
     >
       <Trash2 size={16} aria-hidden /> Delete the potluck
-    </button>
+    </PendingButton>
   );
 }

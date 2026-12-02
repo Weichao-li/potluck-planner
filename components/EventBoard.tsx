@@ -23,6 +23,7 @@ import {
   TAGS,
   categoryLabel,
   coveredCount,
+  totalSlots,
   tagLabel,
   givenName,
   withArticle,
@@ -92,7 +93,7 @@ export default function EventBoard({
 
   // menu progress: a slot counts as covered once someone brings a dish of that course
   const slotted = CATEGORIES.filter((c) => (slots[c.id] ?? 0) > 0);
-  const target = slotted.reduce((n, c) => n + (slots[c.id] ?? 0), 0);
+  const target = totalSlots(slots);
   const covered = coveredCount(slots, Object.fromEntries(CATEGORY_IDS.map((id) => [id, countIn(id)])));
   const needs = slotted.map((c) => ({ id: c.id, n: (slots[c.id] ?? 0) - countIn(c.id) })).filter((x) => x.n > 0);
   const dietCounts = TAGS.map((t) => ({ ...t, n: dishes.filter((d) => d.tags.includes(t.id)).length })).filter(

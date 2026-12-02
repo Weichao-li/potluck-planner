@@ -1839,3 +1839,63 @@ dialog.photo-dialog .close {
     padding-inline: 13px;
   }
 }
+
+/* privacy page */
+.prose {
+  display: grid;
+  gap: 14px;
+  max-width: 62ch;
+  padding-bottom: 48px;
+}
+.prose h2 {
+  font-size: 26px;
+  margin-top: 18px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.prose ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.prose p {
+  color: var(--ink-2);
+}
+.prose code {
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--stock-2);
+}
+.foot a {
+  color: inherit;
+}
+
+/* host's remove-guest link, and one-click buttons while their action runs */
+.remove-guest {
+  margin-left: 8px;
+  font-size: 14px;
+  color: var(--ox);
+}
+button[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* touch targets: at least 44px where fingers are the pointer */
+@media (pointer: coarse) {
+  .stepper button {
+    width: 44px;
+    height: 44px;
+  }
+  .leave,
+  .remove-guest {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}

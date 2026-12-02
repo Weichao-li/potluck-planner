@@ -52,13 +52,19 @@ export async function endSession() {
   jar.delete(COOKIE);
 }
 
-export function createUser(username: string, name: string, password: string): User {
+/** Returns null when the username is taken, including by a signup that landed a moment earlier. */
+export function createUser(username: string, name: string, password: string): User | null {
   const hash = bcrypt.hashSync(password, 10);
-  const id = Number(
-    db.prepare("INSERT INTO users (username, name, password_hash) VALUES (?, ?, ?)").run(username, name, hash)
-      .lastInsertRowid
-  );
-  return { id, username, name };
+  try {
+    const id = Number(
+      db.prepare("INSERT INTO users (username, name, password_hash) VALUES (?, ?, ?)").run(username, name, hash)
+        .lastInsertRowid
+    );
+    return { id, username, name };
+  } catch (err) {
+    if ((err as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") return null;
+    throw err;
+  }
 }
 
 export function verifyUser(username: string, password: string): User | null {

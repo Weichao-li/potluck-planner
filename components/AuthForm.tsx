@@ -70,6 +70,11 @@ export default function AuthForm({ mode, join }: { mode: "login" | "signup"; joi
           </>
         )}
       </p>
+      {mode === "signup" && (
+        <p className="hint">
+          Only people at your table see what you share. <Link href="/privacy">How your data is kept</Link>
+        </p>
+      )}
     </form>
   );
 }

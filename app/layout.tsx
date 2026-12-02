@@ -55,7 +55,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <main>{children}</main>
         <footer className="foot">
-          <div className="wrap wide">Potluck! · for tables of ten or fewer</div>
+          <div className="wrap wide">
+            Potluck! · for tables of ten or fewer · <Link href="/privacy">Privacy</Link>
+          </div>
         </footer>
       </body>
     </html>

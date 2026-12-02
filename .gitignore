@@ -47,3 +47,6 @@ next-env.d.ts
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/review/
+
+# agent worktrees
+/.claude/worktrees/

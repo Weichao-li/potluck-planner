@@ -12,6 +12,7 @@ import BringButton from "@/components/BringButton";
 import LeaveButton from "@/components/LeaveButton";
 import RemoveMemberButton from "@/components/RemoveMemberButton";
 import InviteSeats from "@/components/InviteSeats";
+import PendingButton from "@/components/PendingButton";
 import EventBoard, { type BoardDish } from "@/components/EventBoard";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ created?: string; full?: string }> };
@@ -103,7 +104,7 @@ export default async function EventPage({ params, searchParams }: Props) {
               ) : seatsLeft === 0 ? null : user ? (
                 <form action={joinAction}>
                   <input type="hidden" name="slug" value={ev.slug} />
-                  <button className="btn">Take a seat</button>
+                  <PendingButton pendingLabel="Taking a seat…">Take a seat</PendingButton>
                 </form>
               ) : (
                 <>

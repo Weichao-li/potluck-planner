@@ -99,6 +99,15 @@ function migrate(db: Database.Database) {
   `);
   const cols = db.prepare("PRAGMA table_info(dishes)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "photo")) db.exec("ALTER TABLE dishes ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
+
+  // One dish name per potluck, ignoring case and spaces. The app checks this too;
+  // the index is the backstop for two saves landing at the same moment.
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS dishes_event_name ON dishes(event_id, lower(trim(name)))");
+  } catch (err) {
+    // An older database that already holds duplicates keeps working without the index.
+    console.warn("Potluck: couldn't add the unique dish-name index:", (err as Error).message);
+  }
 }
 
 /** Demo data so the app is explorable immediately. Every demo user's password is "potluck123". */
