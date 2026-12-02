@@ -115,13 +115,15 @@ export default function EventBoard({
     return () => window.removeEventListener("potluck:bring", onBring);
   }, [firstOpen]);
 
-  // The sheet unmounts before the list re-renders, so wait for both before moving focus.
+  // The sheet unmounts before the refreshed list arrives, so keep the landing until the saved dish is in the list.
+  // Fall back to the always-rendered menu when the course section is gone (e.g. filtered or emptied).
   useEffect(() => {
     const target = landing.current;
     if (!target || sheet) return;
+    if (target.dishId && !dishes.some((d) => d.id === target.dishId)) return;
     landing.current = null;
     const line = target.dishId ? document.querySelector<HTMLElement>(`[data-dish-id="${target.dishId}"]`) : null;
-    (line ?? document.getElementById(`h-${target.category}`))?.focus();
+    (line ?? document.getElementById(`h-${target.category}`) ?? document.getElementById("menu"))?.focus();
   }, [sheet, dishes]);
 
   useEffect(() => {
@@ -232,7 +234,7 @@ export default function EventBoard({
             )}
           </div>
 
-          <div className="menu">
+          <div className="menu" id="menu" tabIndex={-1}>
             {filtering && !anyMatch && (
               <div className="no-match course">
                 <h2>Nothing {diet.map(tagLabel).join(" and ").toLowerCase()} yet</h2>
